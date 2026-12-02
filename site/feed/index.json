@@ -1,6 +1,18 @@
 {
   "news": [
     {
+      "id": "1.3.5-release",
+      "date": "2026-12-02",
+      "title": {
+        "hu": "Megjelent a SubBridge 1.3.5",
+        "en": "SubBridge 1.3.5 is out"
+      },
+      "body": {
+        "hu": "SubBridge 1.3.5 – Játéknézet (Linux, capture kártya): eltűnt a rángatás. Eddig nagyjából minden negyedik kép 15–18 ms-ot csúszott, natív módban, Lossless Scaling frame gennel és DLSS 5-tel is. Most minden kép egyenletes ütemben jelenik meg, a kártya saját üteméhez igazítva (kb. 1,5 ms plusz késleltetés). A Windows-os verzió nem változott.",
+        "en": "SubBridge 1.3.5 – Game View (Linux, capture card): the stutter is gone. Roughly every fourth picture used to be 15–18 ms late, in native mode, with Lossless Scaling frame generation and with DLSS 5. Every picture is now shown at an even pace locked to the card's own rate (about 1.5 ms of extra delay). Nothing changed on Windows."
+      }
+    },
+    {
       "id": "1.3.4-release",
       "date": "2026-11-27",
       "title": {
@@ -370,26 +382,26 @@
     }
   },
   "latest": {
-    "version": "1.3.4",
+    "version": "1.3.5",
     "url": "https://rolandhrvth.hu/subbridge/#download",
     "notes": {
-      "hu": "SubBridge 1.3.4 – OBS: a magyar felirat most az eredeti angol helyén és méretében jelenik meg, pont úgy, mint a saját képernyődön – streamer módban is (nálad angol marad, a nézők a helyére rajzolt magyart látják). A Telefon és OBS oldalon kapcsolókkal állíthatod (eredeti helyén / angol eredeti alatta / háttér nélkül), a link ezekkel együtt másolódik. Az üresen maradó takaródobozok 2 másodperc után eltűnnek. Dalszöveg-sorok fordítása, új Súgó-fejezet a Játéknézetről. Fordítási memória: 24 206 sor.",
-      "en": "SubBridge 1.3.4 – OBS: the translation now appears in place of the original subtitle, same position and size as on your own screen – in streamer mode too. Options on the Phone & OBS page (in place / English below / no background) are built into the copied link. Empty cover boxes vanish after 2 s. Song lines translated, new Help section on the Game View. Translation memory: 24,206 lines."
+      "hu": "SubBridge 1.3.5 – Játéknézet (Linux, capture kártya): eltűnt a rángatás. Eddig nagyjából minden negyedik kép 15–18 ms-ot csúszott, natív módban, Lossless Scaling frame gennel és DLSS 5-tel is. Most minden kép egyenletes ütemben jelenik meg, a kártya saját üteméhez igazítva (kb. 1,5 ms plusz késleltetés). A Windows-os verzió nem változott.",
+      "en": "SubBridge 1.3.5 – Game View (Linux, capture card): the stutter is gone. Roughly every fourth picture used to be 15–18 ms late, in native mode, with Lossless Scaling frame generation and with DLSS 5. Every picture is now shown at an even pace locked to the card's own rate (about 1.5 ms of extra delay). Nothing changed on Windows."
     },
     "files": {
       "windows": {
-        "url": "https://rolandhrvth.hu/subbridge/dl/SubBridge-1.3.4-windows-setup.exe",
-        "sha256": "c9a874297225e486a61a74b57f06e1a01337edcf347b4e759a28357b650543fb"
+        "url": "https://rolandhrvth.hu/subbridge/dl/SubBridge-1.3.5-windows-setup.exe",
+        "sha256": "6d549df6cbd3d786fcac97ce879ff303477459a14a6f4692c08a74aadd536136"
       },
       "linux-deb": {
-        "url": "https://rolandhrvth.hu/subbridge/dl/subbridge_1.3.4_amd64.deb",
-        "sha256": "44cd792fd9fecdbe510adeeeadda24cb73225d627b8d16252c9ae38ddb51af63"
+        "url": "https://rolandhrvth.hu/subbridge/dl/subbridge_1.3.5_amd64.deb",
+        "sha256": "35ac1be10084b5844e54aca8d3f8f8d561b34b5539739cf7ed5d1b2bc6953241"
       }
     },
     "rollout": {
-      "start": 1795789265,
-      "hours": 0,
-      "from": 100
+      "start": 1796228168,
+      "hours": 24.0,
+      "from": 20
     }
   }
 }
