@@ -1,0 +1,17 @@
+#version 450
+// RGBA picture -> luma at 1/4 resolution (4x4 box average): the finest level of the motion search
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(binding = 0, rgba8) uniform readonly image2D src;
+layout(binding = 1, r16f) uniform writeonly image2D dst;
+layout(push_constant) uniform P { ivec2 src_size; ivec2 dst_size; } p;
+void main() {
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (o.x >= p.dst_size.x || o.y >= p.dst_size.y) return;
+    float s = 0.0;
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) {
+            vec3 c = imageLoad(src, min(o * 4 + ivec2(x, y), p.src_size - 1)).rgb;
+            s += dot(c, vec3(0.2126, 0.7152, 0.0722));
+        }
+    imageStore(dst, o, vec4(s / 16.0));
+}

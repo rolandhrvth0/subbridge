@@ -1,0 +1,54 @@
+#version 450
+// Block motion search at one pyramid level: one vector per 4x4 block (grid = level / 4), in level pixels,
+// "where did this block of picture A go in picture B". Candidates: the coarser level's vector (x2) at this
+// block and its neighbours, zero; the best one refined by +-2 px. Cost: sum of absolute differences over an
+// 8x8 window plus a small penalty for long or odd vectors (keeps the field smooth in flat areas).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0, r16f) uniform readonly image2D la;
+layout(binding = 1, r16f) uniform readonly image2D lb;
+layout(binding = 2, rgba16f) uniform readonly image2D coarse;     // previous level's grid (ignored if !has_coarse)
+layout(binding = 3, rgba16f) uniform writeonly image2D outv;
+layout(push_constant) uniform P { ivec2 lvl; ivec2 grid; ivec2 cgrid; int has_coarse; int pad; } p;
+
+float sad(ivec2 c, vec2 v) {
+    // c: block centre in A; v: displacement (level px). 8x8 samples, every other pixel of a 16x16 window
+    float s = 0.0;
+    ivec2 iv = ivec2(round(v));
+    ivec2 m = p.lvl - 1;
+    for (int y = -4; y < 4; ++y)
+        for (int x = -4; x < 4; ++x) {
+            ivec2 q = c + ivec2(x, y) * 2;
+            float a = imageLoad(la, clamp(q, ivec2(0), m)).r;
+            float b = imageLoad(lb, clamp(q + iv, ivec2(0), m)).r;
+            s += abs(a - b);
+        }
+    return s;
+}
+
+vec2 cand(ivec2 g) {
+    if (p.has_coarse == 0) return vec2(0.0);
+    ivec2 cg = clamp(g / 2, ivec2(0), p.cgrid - 1);
+    return imageLoad(coarse, cg).xy * 2.0;
+}
+
+void main() {
+    ivec2 g = ivec2(gl_GlobalInvocationID.xy);
+    if (g.x >= p.grid.x || g.y >= p.grid.y) return;
+    ivec2 c = g * 4 + 2;
+    vec2 best = vec2(0.0);
+    float bc = sad(c, best) + 0.0;
+    vec2 cs[5] = vec2[5](cand(g), cand(g + ivec2(2, 0)), cand(g - ivec2(2, 0)), cand(g + ivec2(0, 2)), cand(g - ivec2(0, 2)));
+    for (int i = 0; i < 5; ++i) {
+        float k = sad(c, cs[i]) + 0.02 * length(cs[i]);
+        if (k < bc) { bc = k; best = cs[i]; }
+    }
+    vec2 base = best;
+    for (int y = -2; y <= 2; ++y)
+        for (int x = -2; x <= 2; ++x) {
+            if (x == 0 && y == 0) continue;
+            vec2 v = base + vec2(x, y);
+            float k = sad(c, v) + 0.02 * length(v) + 0.05 * length(vec2(x, y));
+            if (k < bc) { bc = k; best = v; }
+        }
+    imageStore(outv, g, vec4(best, bc, 0.0));
+}

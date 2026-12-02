@@ -1,0 +1,14 @@
+#version 450
+// luma -> half resolution (2x2 box)
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(binding = 0, r16f) uniform readonly image2D src;
+layout(binding = 1, r16f) uniform writeonly image2D dst;
+layout(push_constant) uniform P { ivec2 src_size; ivec2 dst_size; } p;
+void main() {
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (o.x >= p.dst_size.x || o.y >= p.dst_size.y) return;
+    ivec2 b = o * 2, m = p.src_size - 1;
+    float s = imageLoad(src, min(b, m)).r + imageLoad(src, min(b + ivec2(1, 0), m)).r +
+              imageLoad(src, min(b + ivec2(0, 1), m)).r + imageLoad(src, min(b + ivec2(1, 1), m)).r;
+    imageStore(dst, o, vec4(s * 0.25));
+}
