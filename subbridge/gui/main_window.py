@@ -147,7 +147,8 @@ class MainWindow(QMainWindow):
         sl.addSpacing(12)
         self.nav = {}
         self._navgroup = QButtonGroup(self)
-        for key, ic in (("home", "home"), ("source", "monitor"), ("phone", "phone"), ("translate", "languages")):
+        for key, ic in (("home", "home"), ("source", "monitor"), ("view", "video"), ("phone", "phone"),
+                        ("translate", "languages")):
             b = NavButton(ic, tr(f"nav_{key}"))
             self._navgroup.addButton(b)
             self.nav[key] = b
@@ -504,7 +505,10 @@ class MainWindow(QMainWindow):
         crow.addStretch(1)
         gv.addLayout(crow)
         gv.addStretch(1)
-        self._page_index = {"home": 0, "source": 1, "phone": 2, "translate": 3, "game": 4}
+        from .view_page import ViewPage
+        self.view_page = ViewPage(self)
+        self.pages.addWidget(self.view_page)
+        self._page_index = {"home": 0, "source": 1, "phone": 2, "translate": 3, "game": 4, "view": 5}
         self.nav["home"].setChecked(True)
 
     def show_page(self, key: str):
@@ -635,6 +639,8 @@ class MainWindow(QMainWindow):
             t.colors = c
             t.update()
         self._recolor_nav()
+        if hasattr(self, "view_page"):
+            self.view_page.recolor(c)
         if hasattr(self, "tile_overlay"):
             self._update_tiles()
         self._update_start_button()
@@ -803,7 +809,7 @@ class MainWindow(QMainWindow):
         n = sum(1 for z in p.zones if z.get("on", True))
         self.tile_zones.set_state("on" if n else "action", tr("tile_zones_n", n=n) if n else tr("tile_zones_add"), c)
         if p.source_kind == "device":
-            self.tile_card.set_state("on", tr("tile_card_open"), c)
+            self.tile_card.set_state("on", tr("tile_card_view"), c)
         else:
             self.tile_card.set_state("action", tr("tile_card_how"), c)
         self.row_phone.set_state("action", tr("home_phone_sub"), c)
@@ -822,7 +828,7 @@ class MainWindow(QMainWindow):
 
     def _card_tile(self):
         if self.profile.source_kind == "device":
-            self.open_gameview()
+            self.show_page("view")                   # every Game View switch lives on its own page
         else:
             HelpDialog(self, "capture_card").exec()
 

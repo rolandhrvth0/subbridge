@@ -46,7 +46,7 @@ QToolTip {{ background: {c['surface']}; color: {c['text']}; border: 1px solid {c
 #groupTitle {{ color: {c['muted']}; font-size: 12px; font-weight: 600; padding-left: 4px; }}
 #group, #card {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 10px; }}
 #cardTitle {{ font-size: 12px; font-weight: 650; color: {c['muted']}; }}
-#metric {{ font-size: 22px; font-weight: 650; letter-spacing: -0.3px; font-feature-settings: "tnum"; }}
+#metric {{ font-size: 22px; font-weight: 650; letter-spacing: -0.3px; }}
 #metric[state="ok"] {{ color: {c['ok']}; }}
 #metric[state="warn"] {{ color: {c['warn']}; }}
 #metric[state="bad"] {{ color: {c['danger']}; }}
@@ -103,7 +103,13 @@ QRadioButton::indicator {{ width: 18px; height: 18px; border-radius: 9px; border
 QRadioButton::indicator:hover {{ border-color: {c['accent']}; }}
 QRadioButton::indicator:checked {{ border: 2px solid {c['accent']}; background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 {c['accent']}, stop:0.55 {c['accent']}, stop:0.6 {c['surface']}, stop:1 {c['surface']}); }}
 QRadioButton:disabled {{ color: {c['muted']}; }}
+QPushButton#seg {{ border-radius: 0; padding: 6px 12px; margin-left: -1px; font-weight: 600; }}
+QPushButton#seg[pos="first"] {{ border-top-left-radius: 7px; border-bottom-left-radius: 7px; margin-left: 0; }}
+QPushButton#seg[pos="last"] {{ border-top-right-radius: 7px; border-bottom-right-radius: 7px; }}
 QPushButton#seg:checked {{ background: {c['accent']}; color: {c['accent_ink']}; border-color: {c['accent']}; }}
+QPushButton#seg:disabled {{ color: {c['muted']}; }}
+QPushButton#seg:checked:disabled {{ background: {c['surface2']}; color: {c['muted']}; border-color: {c['line']}; }}
+#keyChip {{ background: {c['surface2']}; border: 1px solid {c['line']}; border-radius: 5px; padding: 3px 8px; font-weight: 650; font-size: 12px; font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; }}
 QProgressBar {{ background: {c['surface2']}; border: 0; border-radius: 3px; height: 6px; text-align: center; }}
 QProgressBar::chunk {{ background: {c['accent']}; border-radius: 3px; }}
 QScrollArea {{ border: 0; background: transparent; }}
@@ -143,4 +149,5 @@ def palette(c: dict) -> QPalette:
     p.setColor(QPalette.Highlight, QColor(c["accent"]))
     p.setColor(QPalette.HighlightedText, QColor(c["accent_ink"]))
     p.setColor(QPalette.PlaceholderText, QColor(c["muted"]))
+    p.setColor(QPalette.Link, QColor(c["accent"]))
     return p
