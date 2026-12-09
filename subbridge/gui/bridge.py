@@ -14,3 +14,4 @@ class Bridge(QObject):
     ocr_ready = Signal(str)
     phone = Signal(object)
     feed = Signal()
+    vit = Signal(object)          # VI Translator core overlay page URL (None = ended)

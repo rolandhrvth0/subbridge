@@ -60,7 +60,9 @@ class MainWindow(QMainWindow):
             subtitle=self._on_engine_subtitle,
             stats=lambda d: self.bridge.stats.emit(d),
             overlay=lambda boxes: self.bridge.overlay.emit(boxes),
-            phone=self._on_engine_phone))
+            phone=self._on_engine_phone,
+            vit=lambda url: self.bridge.vit.emit(url)))
+        self._vit_overlay = None
         self.overlay = OverlayManager()
         from .phonepanel import PhonePanel
         self.phone_panel = PhonePanel()
@@ -534,6 +536,7 @@ class MainWindow(QMainWindow):
         b.download.connect(self._on_download)
         b.download_done.connect(self._on_download_done)
         b.overlay.connect(self._route_overlay)
+        b.vit.connect(self._on_vit)
         self.btn_gameview.clicked.connect(self.open_gameview)
         b.ocr_ready.connect(self._on_ocr_ready)
         b.phone.connect(self._on_phone)
@@ -1471,7 +1474,39 @@ class MainWindow(QMainWindow):
         ReportDialog(self, note if isinstance(note, str) else "").exec()
 
     # ------------------------------------------------------------------ lifecycle
+    # ------------------------------------------------------------------ VI Translator core (private build)
+    def _vit_rect(self):
+        gv = self.gameview
+        if gv is not None and not getattr(gv, "closed", False):
+            geo = gv._geometry() if hasattr(gv, "_geometry") else None
+            if geo:
+                ox, oy, s = geo
+                return ox, oy, gv.w * s, gv.h * s
+            try:
+                if gv.isVisible():
+                    g = gv.geometry()
+                    p = self.profile
+                    fw, fh = self.capture.source_size("device", p.device_id)
+                    s = min(g.width() / fw, g.height() / fh)
+                    pw, ph = fw * s, fh * s
+                    return g.x() + (g.width() - pw) / 2, g.y() + (g.height() - ph) / 2, pw, ph
+            except Exception:  # noqa: BLE001
+                pass
+            return None
+        return self.engine.vit_rect()
+
+    def _on_vit(self, url):
+        if self._vit_overlay is not None:
+            self._vit_overlay.stop()
+            self._vit_overlay = None
+        if url:
+            from .. import vit
+            self._vit_overlay = vit.make_overlay(url, self._vit_rect)
+
     def closeEvent(self, e):
+        if self._vit_overlay is not None:
+            self._vit_overlay.stop()
+            self._vit_overlay = None
         from ..updater import platform_key
         if getattr(self, "_update_on_close", True) and platform_key() == "windows" and self.updater.ready_path:
             self.updater.install(restart=False)          # Windows: install silently once the app is closed

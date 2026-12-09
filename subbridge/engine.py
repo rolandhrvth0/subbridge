@@ -40,6 +40,7 @@ class Callbacks:
     stats: callable = lambda d: None
     overlay: callable = lambda boxes: None          # in-game overlay state, see Engine._emit_overlay
     phone: callable = lambda state: None            # in-game phone: dict or None, see Engine._phone_loop
+    vit: callable = lambda url: None                # VI Translator core mode: its overlay page URL (None = ended)
 
 
 @dataclass
@@ -243,6 +244,12 @@ class Engine:
         self.profile = self.settings.profile()
         self.window_id = window_id
         self._stop.clear()
+        from . import vit
+        if vit.available():
+            # PRIVATE build: VI Translator's core reads, translates and draws (see vit.py)
+            self._thread = threading.Thread(target=self._vit_loop, name="engine-vit", daemon=True)
+            self._thread.start()
+            return
         self._thread = threading.Thread(target=self._loop, name="engine", daemon=True)
         self._thread.start()
         if any(z.get("on", True) for z in self.profile.zones):
@@ -581,6 +588,64 @@ class Engine:
             self.cb.subtitle({"type": "visible", "ids": ids})
 
     # ---------------------------------------------------------------- main loop
+    def vit_rect(self):
+        """Where the source picture is on screen for the VI overlay window (window sources; the Game View
+        gives its own rectangle in the GUI)."""
+        p = self.profile
+        if p.source_kind != "window" or not self.window_id:
+            return None
+        try:
+            x, y = self.capture.origin("window", self.window_id)
+            w, h = self.capture.source_size("window", self.window_id)
+            return x, y, w, h
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _vit_loop(self):
+        """VI Translator's core does everything; this loop only hands it the whole picture."""
+        from . import vit
+        p = self.profile
+        core = vit.VitCore(lambda t: self.translate(t, [])[0],
+                           on_status=lambda m: log.info("vit: %s", m))
+        try:
+            core.start()
+        except Exception as e:  # noqa: BLE001
+            self.cb.status("error", f"VI Translator mag nem indult: {e}", "vit")
+            return
+        self._vit = core
+        self.cb.vit(core.wait_viewer())
+        period = 1.0 / vit.FEED_FPS
+        state = None
+        try:
+            while not self._stop.is_set():
+                t0 = time.time()
+                try:
+                    if p.source_kind == "window":
+                        ident = self.resolve_window()
+                        if ident is None:
+                            raise CaptureError("Nem találom a kiválasztott ablakot. Fut a program?", "window_gone")
+                        self.window_id = ident
+                    elif p.source_kind == "device":
+                        ident = p.device_id
+                    else:
+                        ident = p.screen_index
+                    rgb = self.capture.grab(p.source_kind or "screen", ident, None)
+                except CaptureError as e:
+                    if state != e.code:
+                        self.cb.status("waiting", str(e), e.code)
+                        state = e.code
+                    self._stop.wait(1.0)
+                    continue
+                if state != "":
+                    self.cb.status("running", "", "")
+                    state = ""
+                core.put(np.ascontiguousarray(rgb))
+                self._stop.wait(max(0.0, period - (time.time() - t0)))
+        finally:
+            core.stop()
+            self._vit = None
+            self.cb.vit(None)
+
     def _loop(self):
         p = self.profile
         ocr = create_ocr(p.ocr_engine, p.source_lang)
