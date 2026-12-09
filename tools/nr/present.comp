@@ -1,0 +1,75 @@
+#version 450
+// The picture onto the window: scaling, the ultrawide modes and the HUD / toast, at the window's own resolution
+// (so the text is drawn 1:1, sharp at any window size). Then a same-size blit puts it on the swapchain.
+//   mode 0  fit: the whole picture, black bars (16:9 on a 21:9 monitor: bars left and right)
+//   mode 1  smart widen: the full height, the width filled by a gentle curve - the middle (where the subtitles and
+//           the action are) keeps almost its shape, only the sides are widened more (s = a u + (1 - a) u^3)
+//   mode 2  fill: no bars, the top and bottom cut off
+//   mode 3  stretch: no bars, everything widened evenly
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(binding = 0, rgba8) uniform readonly image2D src;
+layout(binding = 1, rgba8) uniform writeonly image2D dst;
+layout(std430, binding = 2) readonly buffer Ov { uint px[]; } ov;
+layout(push_constant) uniform PC {
+    ivec2 ssize;      // picture
+    ivec2 dsize;      // window
+    int mode;
+    float curve;      // smart widen: slope in the middle (1 = no widening there)
+    float toast_a;
+    int pad;
+    ivec4 hud;        // x y w h in window pixels (w = 0: hidden); ov offset 0
+    ivec4 toast;      // ov offset hud.z * hud.w
+} pc;
+
+vec3 tap(ivec2 p) { return imageLoad(src, clamp(p, ivec2(0), pc.ssize - 1)).rgb; }
+vec3 bilinear(vec2 s) {
+    vec2 f = s - 0.5;
+    ivec2 i = ivec2(floor(f));
+    vec2 t = f - vec2(i);
+    return mix(mix(tap(i), tap(i + ivec2(1, 0)), t.x), mix(tap(i + ivec2(0, 1)), tap(i + ivec2(1, 1)), t.x), t.y);
+}
+vec4 ov_at(uint i) {
+    uint v = ov.px[i];
+    return vec4(float(v & 0xffu), float((v >> 8) & 0xffu), float((v >> 16) & 0xffu), float(v >> 24)) / 255.0;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= pc.dsize.x || p.y >= pc.dsize.y) return;
+    vec2 S = vec2(pc.ssize), D = vec2(pc.dsize);
+    vec2 q = vec2(p) + 0.5;                 // window pixel centre
+    vec2 s;                                 // where in the picture (pixels)
+    bool inside = true;
+    int mode = pc.mode;
+    if (mode == 1 && D.x / D.y <= S.x / S.y * 1.01) mode = 0;     // nothing to widen
+    if (mode == 0 || mode == 2) {
+        float k = mode == 0 ? min(D.x / S.x, D.y / S.y) : max(D.x / S.x, D.y / S.y);
+        vec2 o = (D - S * k) * 0.5;
+        s = (q - o) / k;
+        inside = all(greaterThanEqual(s, vec2(0))) && all(lessThan(s, S));
+        if (k == 1.0) s = floor(s) + 0.5;  // exactly 1:1: no filtering at all
+    } else if (mode == 1) {
+        float u = q.x / D.x * 2.0 - 1.0;
+        float a = pc.curve;
+        float x = a * u + (1.0 - a) * u * u * u;
+        s = vec2((x + 1.0) * 0.5 * S.x, q.y / D.y * S.y);
+    } else {
+        s = q / D * S;
+    }
+    vec3 c = inside ? bilinear(s) : vec3(0.0);
+    if (pc.hud.z > 0) {
+        ivec2 r = p - pc.hud.xy;
+        if (r.x >= 0 && r.y >= 0 && r.x < pc.hud.z && r.y < pc.hud.w) {
+            vec4 o = ov_at(uint(r.y * pc.hud.z + r.x));
+            c = o.rgb + c * (1.0 - o.a);
+        }
+    }
+    if (pc.toast.z > 0 && pc.toast_a > 0.0) {
+        ivec2 r = p - pc.toast.xy;
+        if (r.x >= 0 && r.y >= 0 && r.x < pc.toast.z && r.y < pc.toast.w) {
+            vec4 o = ov_at(uint(pc.hud.z * pc.hud.w + r.y * pc.toast.z + r.x)) * pc.toast_a;
+            c = o.rgb + c * (1.0 - o.a);
+        }
+    }
+    imageStore(dst, p, vec4(c, 1.0));
+}

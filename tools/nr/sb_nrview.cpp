@@ -1,7 +1,9 @@
 // SubBridge experiment: GPU-only Game View with DLSS 5 neural rendering (DLSSNR-AMD runtime, AMD RDNA4, X11).
 //   sb-nrview <root with dlssnr-amd/> <width> <height> <shm file> [neural 0/1]
 // shm: two slots of NV12 (w*h*3/2 bytes each). stdin: "f <slot>\n" show that slot, "n 0|1\n" neural off/on,
-// "q\n" quit. stdout: "ready <build ms>", "win <xid>", then "done <slot> <ms>" per frame, "closed" when the
+// "s 0-3\n" sharpening level, "l 0|1\n" latency mode (even / fast), "h 0|1\n" HUD, "q\n" quit.
+// stdout: "ready <build ms>", "win <xid>", then "done <slot> <ms>" per frame, "state n=.. s=.. l=.. h=.." whenever
+// a switch changes (also from the window's own keys: F1 HUD, D DLSS 5, S sharpening, L latency), "closed" when the
 // window is closed. The picture never comes back to the CPU: upload NV12 -> GPU convert -> NR -> blit -> present.
 // Frame generation (lsfg-vk) attaches to this program's swapchain as a Vulkan layer.
 #include <algorithm>
@@ -29,6 +31,12 @@
 #include "nv12_rgba.h"
 #include "fg/fg.hpp"
 #include "fg/nv12_rgba32f.h"
+#include "post.h"
+#include "present.h"
+#include "hud.hpp"
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 #define CK(x) do { VkResult r_ = (x); if (r_ != VK_SUCCESS) throw std::runtime_error(std::string(#x) + " = " + std::to_string(r_)); } while (0)
 
@@ -124,6 +132,13 @@ struct App {
     VkInstance inst{}; VkPhysicalDevice phys{}; VkDevice dev{}; VkQueue queue{}; uint32_t family{};
     bool fg = false;                 // SubBridge frame generation: the network/convert on an async compute queue
     VkQueue cqueue{}; uint32_t cfamily{};
+    int latency_mode = 0;            // 0 even (FIFO, paced on the card's clock), 1 fast (MAILBOX, shown on arrival)
+    bool lsfg = false;               // lsfg-vk sits on our swapchain: it needs FIFO and does not pass present ids on
+    bool present_wait = false;       // VK_KHR_present_wait: the real card -> screen latency can be measured
+    bool mailbox_ok = false;
+    VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
+    PFN_vkWaitForPresentKHR wait_present{};   // not exported by the loader: from vkGetDeviceProcAddr
+    std::recursive_mutex swap_mx;    // vkWaitForPresentKHR (latency thread) vs acquire / present / recreate
     VkSurfaceKHR surface{}; VkSwapchainKHR swap{}; VkFormat swap_fmt{}; VkExtent2D swap_ext{};
     std::vector<VkImage> swap_imgs;
     nrvk::Context ctx;
@@ -140,7 +155,7 @@ struct App {
                                            XCB_EVENT_MASK_BUTTON_PRESS};
         xcb_create_window(xc, XCB_COPY_FROM_PARENT, win, s->root, 0, 0, 1280, 720, 0,
                           XCB_WINDOW_CLASS_INPUT_OUTPUT, s->root_visual, mask, vals);
-        const char* title = "SubBridge – Játéknézet (DLSS 5)";
+        const char* title = "SubBridge – Játéknézet";
         xcb_change_property(xc, XCB_PROP_MODE_REPLACE, win, atom(xc, "_NET_WM_NAME"), atom(xc, "UTF8_STRING"), 8,
                             std::strlen(title), title);
         const char cls[] = "sb-nrview\0SubBridge";
@@ -218,6 +233,31 @@ struct App {
         std::vector<const char*> dexts = {VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME, VK_EXT_SHADER_FLOAT8_EXTENSION_NAME,
                                           VK_EXT_PIPELINE_ROBUSTNESS_EXTENSION_NAME, VK_KHR_SWAPCHAIN_EXTENSION_NAME};
         if (have_wml) dexts.push_back(VK_KHR_WORKGROUP_MEMORY_EXPLICIT_LAYOUT_EXTENSION_NAME);
+        // present id + wait: when a picture really reached the screen (the HUD's latency). Not under lsfg-vk (its
+        // own presents carry no ids) and not with our frame generation.
+        VkPhysicalDevicePresentIdFeaturesKHR pid{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
+        VkPhysicalDevicePresentWaitFeaturesKHR pwf{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+        if (!fg && !lsfg) {
+            uint32_t ne = 0; vkEnumerateDeviceExtensionProperties(phys, nullptr, &ne, nullptr);
+            std::vector<VkExtensionProperties> ex(ne); vkEnumerateDeviceExtensionProperties(phys, nullptr, &ne, ex.data());
+            bool h1 = false, h2 = false;
+            for (auto& e : ex) {
+                h1 = h1 || !std::strcmp(e.extensionName, VK_KHR_PRESENT_ID_EXTENSION_NAME);
+                h2 = h2 || !std::strcmp(e.extensionName, VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+            }
+            if (h1 && h2) {
+                pid.pNext = &pwf;
+                VkPhysicalDeviceFeatures2 q{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2}; q.pNext = &pid;
+                vkGetPhysicalDeviceFeatures2(phys, &q);
+                pwf.pNext = nullptr;
+                if (pid.presentId && pwf.presentWait) {
+                    present_wait = true;
+                    dexts.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+                    dexts.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+                    prf.pNext = &pid;
+                }
+            }
+        }
         float prio = 1.0f;
         VkDeviceQueueCreateInfo qis[2] = {{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}, {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}};
         qis[0].queueFamilyIndex = family; qis[0].queueCount = 1; qis[0].pQueuePriorities = &prio;
@@ -237,6 +277,10 @@ struct App {
         di.enabledExtensionCount = uint32_t(dexts.size()); di.ppEnabledExtensionNames = dexts.data();
         CK(vkCreateDevice(phys, &di, nullptr, &dev));
         vkGetDeviceQueue(dev, family, 0, &queue);
+        if (present_wait) {
+            wait_present = reinterpret_cast<PFN_vkWaitForPresentKHR>(vkGetDeviceProcAddr(dev, "vkWaitForPresentKHR"));
+            present_wait = wait_present != nullptr;
+        }
         cqueue = queue;
         if (cfamily != family) vkGetDeviceQueue(dev, cfamily, 0, &cqueue);
         std::string why;
@@ -244,6 +288,13 @@ struct App {
     }
 
     void create_swapchain() {
+        std::lock_guard<std::recursive_mutex> lk(swap_mx);
+        {   uint32_t pm = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pm, nullptr);
+            std::vector<VkPresentModeKHR> pms(pm); vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pm, pms.data());
+            mailbox_ok = std::find(pms.begin(), pms.end(), VK_PRESENT_MODE_MAILBOX_KHR) != pms.end(); }
+        // fast mode: MAILBOX - a new picture replaces a queued one instead of waiting behind it (up to one refresh
+        // less). lsfg-vk paces its own frames and needs FIFO.
+        present_mode = latency_mode == 1 && !lsfg && mailbox_ok ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
         VkSurfaceCapabilitiesKHR caps; CK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(phys, surface, &caps));
         uint32_t n = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &n, nullptr);
         std::vector<VkSurfaceFormatKHR> fmts(n); vkGetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &n, fmts.data());
@@ -253,12 +304,13 @@ struct App {
         swap_ext = caps.currentExtent.width != 0xFFFFFFFFu ? caps.currentExtent : VkExtent2D{1280, 720};
         if (!swap_ext.width || !swap_ext.height) return;            // minimised
         VkSwapchainCreateInfoKHR ci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
-        ci.surface = surface; ci.minImageCount = std::max(caps.minImageCount, 2u);   // shortest queue: least latency
+        ci.surface = surface;   // shortest queue: least latency (MAILBOX needs a third image to replace into)
+        ci.minImageCount = std::max(caps.minImageCount, present_mode == VK_PRESENT_MODE_MAILBOX_KHR ? 3u : 2u);
         if (caps.maxImageCount) ci.minImageCount = std::min(ci.minImageCount, caps.maxImageCount);
         ci.imageFormat = f.format; ci.imageColorSpace = f.colorSpace; ci.imageExtent = swap_ext;
         ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         ci.preTransform = caps.currentTransform; ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-        ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;                  // lsfg-vk paces its own frames
+        ci.presentMode = present_mode;
         ci.clipped = VK_TRUE; ci.oldSwapchain = swap;
         VkSwapchainKHR ns; CK(vkCreateSwapchainKHR(dev, &ci, nullptr, &ns));
         if (swap) vkDestroySwapchainKHR(dev, swap, nullptr);
@@ -332,6 +384,9 @@ int main(int argc, char** argv) {
             const std::string f = std::string(getenv("HOME")) + "/.config/subbridge/sbfg.on";
             a.fg = access(f.c_str(), F_OK) == 0;
         }
+        {   const char* L = getenv("VK_INSTANCE_LAYERS");
+            a.lsfg = L && std::strstr(L, "LSFGVK") && !getenv("DISABLE_LSFGVK"); }
+        a.latency_mode = getenv("SB_LATENCY") && getenv("SB_LATENCY")[0] == '1' ? 1 : 0;
         if (a.fg) {                             // our own frame generation: lsfg-vk must not multiply our presents
             setenv("DISABLE_LSFGVK", "1", 1); unsetenv("VK_INSTANCE_LAYERS");
             std::fprintf(stderr, "sbfg: on\n");
@@ -415,6 +470,196 @@ int main(int argc, char** argv) {
             vkUpdateDescriptorSets(a.dev, 2, wr, 0, nullptr);
         }
 
+        // ---- the last passes: sharpening (CAS, post.comp) img -> outimg at the picture's size, then present.comp
+        // outimg -> fin at the window's size (scaling, ultrawide modes, HUD), blitted 1:1 onto the swapchain
+        const bool post_ok = !a.fg;
+        nrvk::Context::Image outimg{};
+        VkPipeline post{}, pres{}; VkPipelineLayout post_layout{}, pres_layout{};
+        VkDescriptorSet post_set{}, pres_set{};
+        constexpr size_t OV_PX = 2400 * 1600;
+        nrvk::Buffer ovbuf = ctx.buffer(OV_PX * 4, true);
+        std::memset(ovbuf.mapped, 0, OV_PX * 4);
+        VkImageView oview{};
+        struct Fin { VkImage img{}; VkDeviceMemory mem{}; VkImageView view{}; uint32_t w = 0, h = 0; bool fresh = true; } fin;
+        auto make_pipe = [&](const uint32_t* code, size_t bytes, int nbind, uint32_t push, VkPipelineLayout& pl_out,
+                             VkPipeline& p_out, VkDescriptorSet& set_out) {
+            VkDescriptorSetLayoutBinding pb[3] = {
+                {0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+                {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
+                {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}};
+            VkDescriptorSetLayoutCreateInfo pdl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+            pdl.bindingCount = uint32_t(nbind); pdl.pBindings = pb;
+            VkDescriptorSetLayout pdsl; CK(vkCreateDescriptorSetLayout(a.dev, &pdl, nullptr, &pdsl));
+            VkPushConstantRange ppc{VK_SHADER_STAGE_COMPUTE_BIT, 0, push};
+            VkPipelineLayoutCreateInfo ppl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+            ppl.setLayoutCount = 1; ppl.pSetLayouts = &pdsl; ppl.pushConstantRangeCount = 1; ppl.pPushConstantRanges = &ppc;
+            CK(vkCreatePipelineLayout(a.dev, &ppl, nullptr, &pl_out));
+            VkShaderModuleCreateInfo psm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+            psm.codeSize = bytes; psm.pCode = code;
+            VkShaderModule pmod; CK(vkCreateShaderModule(a.dev, &psm, nullptr, &pmod));
+            VkComputePipelineCreateInfo pcp{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+            pcp.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, pmod,
+                         "main", nullptr};
+            pcp.layout = pl_out;
+            CK(vkCreateComputePipelines(a.dev, VK_NULL_HANDLE, 1, &pcp, nullptr, &p_out));
+            VkDescriptorPoolSize pps[2] = {{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+            VkDescriptorPoolCreateInfo pdp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+            pdp.maxSets = 1; pdp.poolSizeCount = 2; pdp.pPoolSizes = pps;
+            VkDescriptorPool ppool; CK(vkCreateDescriptorPool(a.dev, &pdp, nullptr, &ppool));
+            VkDescriptorSetAllocateInfo pda{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            pda.descriptorPool = ppool; pda.descriptorSetCount = 1; pda.pSetLayouts = &pdsl;
+            CK(vkAllocateDescriptorSets(a.dev, &pda, &set_out));
+        };
+        auto bind_img = [&](VkDescriptorSet set, uint32_t binding, VkImageView v) {
+            VkDescriptorImageInfo ii{VK_NULL_HANDLE, v, VK_IMAGE_LAYOUT_GENERAL};
+            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = set; w.dstBinding = binding; w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; w.pImageInfo = &ii;
+            vkUpdateDescriptorSets(a.dev, 1, &w, 0, nullptr);
+        };
+        if (post_ok) {
+            outimg = ctx.image(a.w, a.h, VK_FORMAT_R8G8B8A8_UNORM, true);
+            ctx.transition(outimg, VK_IMAGE_LAYOUT_GENERAL);
+            VkImageViewCreateInfo ov{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            ov.image = outimg.handle; ov.viewType = VK_IMAGE_VIEW_TYPE_2D; ov.format = VK_FORMAT_R8G8B8A8_UNORM;
+            ov.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            CK(vkCreateImageView(a.dev, &ov, nullptr, &oview));
+            make_pipe(post_spv, sizeof post_spv, 2, 16, post_layout, post, post_set);
+            bind_img(post_set, 0, view); bind_img(post_set, 1, oview);
+            make_pipe(present_spv, sizeof present_spv, 3, 64, pres_layout, pres, pres_set);
+            bind_img(pres_set, 0, oview);
+            VkDescriptorBufferInfo b2{ovbuf.handle, 0, VK_WHOLE_SIZE};
+            VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            w.dstSet = pres_set; w.dstBinding = 2; w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w.pBufferInfo = &b2;
+            vkUpdateDescriptorSets(a.dev, 1, &w, 0, nullptr);
+        }
+        // the window-sized image: made again when the window's size changes (the GPU is idle then)
+        auto make_fin = [&](uint32_t W, uint32_t H) {
+            if (fin.view) vkDestroyImageView(a.dev, fin.view, nullptr);
+            if (fin.img) vkDestroyImage(a.dev, fin.img, nullptr);
+            if (fin.mem) vkFreeMemory(a.dev, fin.mem, nullptr);
+            fin = {};
+            VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ii.imageType = VK_IMAGE_TYPE_2D; ii.format = VK_FORMAT_R8G8B8A8_UNORM; ii.extent = {W, H, 1};
+            ii.mipLevels = 1; ii.arrayLayers = 1; ii.samples = VK_SAMPLE_COUNT_1_BIT; ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ii.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            CK(vkCreateImage(a.dev, &ii, nullptr, &fin.img));
+            VkMemoryRequirements req; vkGetImageMemoryRequirements(a.dev, fin.img, &req);
+            VkPhysicalDeviceMemoryProperties mp; vkGetPhysicalDeviceMemoryProperties(a.phys, &mp);
+            uint32_t type = 0;
+            for (uint32_t i = 0; i < mp.memoryTypeCount; ++i)
+                if ((req.memoryTypeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) { type = i; break; }
+            VkMemoryAllocateInfo ma{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO}; ma.allocationSize = req.size; ma.memoryTypeIndex = type;
+            CK(vkAllocateMemory(a.dev, &ma, nullptr, &fin.mem));
+            CK(vkBindImageMemory(a.dev, fin.img, fin.mem, 0));
+            VkImageViewCreateInfo vi2{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            vi2.image = fin.img; vi2.viewType = VK_IMAGE_VIEW_TYPE_2D; vi2.format = VK_FORMAT_R8G8B8A8_UNORM;
+            vi2.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            CK(vkCreateImageView(a.dev, &vi2, nullptr, &fin.view));
+            fin.w = W; fin.h = H; fin.fresh = true;
+            bind_img(pres_set, 1, fin.view);
+        };
+
+        // GPU time per shown picture (convert + DLSS 5 + post + blit)
+        VkQueryPoolCreateInfo qpi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        qpi.queryType = VK_QUERY_TYPE_TIMESTAMP; qpi.queryCount = 2;
+        VkQueryPool qpool; CK(vkCreateQueryPool(a.dev, &qpi, nullptr, &qpool));
+        float ts_period = 1.0f;
+        {   VkPhysicalDeviceProperties pp; vkGetPhysicalDeviceProperties(a.phys, &pp); ts_period = pp.limits.timestampPeriod; }
+
+        // ---- switches (the window's keys, stdin, the app's settings) and the HUD
+        static const char* SHARP_NAME[4] = {"Ki", "Enyhe", "Közepes", "Erős"};
+        static const float SHARP_VAL[4] = {0.0f, 0.25f, 0.5f, 0.8f};
+        int sharp = getenv("SB_SHARP") ? std::clamp(std::atoi(getenv("SB_SHARP")), 0, 3) : 2;
+        bool hud_on = getenv("SB_HUD") && getenv("SB_HUD")[0] == '1';
+        const int lsfg_mult = getenv("SB_LSFG_MULT") ? std::atoi(getenv("SB_LSFG_MULT")) : 0;
+        float hs = 1.0f;                                  // HUD scale: the window's height / 1440
+        // ultrawide: 0 fit (bars), 1 smart widen, 2 fill (crop), 3 stretch
+        static const char* ASPECT_NAME[4] = {"Eredeti (sávokkal)", "Okos szélesítés", "Kitöltés (vágás)", "Nyújtás"};
+        int aspect = getenv("SB_ASPECT") ? std::clamp(std::atoi(getenv("SB_ASPECT")), 0, 3) : 0;
+        // smart widen: slope a in the middle of s = a u + (1 - a) u^3 (3 - 2a at the edges), r = picture aspect /
+        // window aspect: the middle keeps almost its shape, the sides take the widening
+        float SMART_CURVE = 1.0f;
+        hud::Text text;
+        const bool text_ok = post_ok && getenv("SB_FONT") && text.init(getenv("SB_FONT"), int(std::lround(17 * hs)));
+        hud::Canvas hud_cv, toast_cv;
+        bool ov_dirty = true;
+        std::string toast_label, toast_value; hud::Col toast_col = hud::VALUE;
+        double toast_t = -1e9;                            // when the toast appeared (CLOCK_MONOTONIC ms)
+        auto mono_now = [] { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; };
+        // statistics for the HUD, per second
+        struct { int card = 0, game = 0, shown = 0; double gpu = 0; int gpu_n = 0; std::vector<double> lat; double t0 = 0; } acc;
+        struct { int card = 0, game = 0, shown = 0; double gpu = 0, lat = -1, lat_min = 0, lat_max = 0; bool lat_screen = false; } shown_st;
+        uint8_t stat_sig[16384] = {};
+        double slot_ts[4] = {};                            // the card's capture time of each staging slot
+        bool measure_card = false;
+        // the latency thread: waits for each shown picture to reach the screen (present id + wait)
+        struct PW { uint64_t id; double card_ts, t_present; };
+        std::mutex pw_mx; std::deque<PW> pw_q; std::atomic<bool> pw_run{true};
+        uint64_t present_id = 0;
+        std::thread pw_thread;
+        if (a.present_wait) pw_thread = std::thread([&] {
+            while (pw_run) {
+                PW it;
+                {   std::lock_guard<std::mutex> g(pw_mx);
+                    if (pw_q.empty()) it.id = 0; else it = pw_q.front(); }
+                if (!it.id) { usleep(1000); continue; }
+                VkResult r;
+                {   std::lock_guard<std::recursive_mutex> g(a.swap_mx);
+                    r = a.wait_present(a.dev, a.swap, it.id, 0); }
+                const double t = mono_now();
+                if (r == VK_TIMEOUT && t - it.t_present < 500) { usleep(250); continue; }
+                std::lock_guard<std::mutex> g(pw_mx);
+                if (!pw_q.empty() && pw_q.front().id == it.id) pw_q.pop_front();
+                if (r == VK_SUCCESS) acc.lat.push_back(t - it.card_ts);
+            }
+        });
+        auto say_state = [&] {
+            std::printf("state n=%d s=%d l=%d h=%d a=%d\n", neural ? 1 : 0, sharp, a.latency_mode, hud_on ? 1 : 0, aspect);
+        };
+        // where the picture lands in the window, for the app's subtitle overlay: mode, smart curve, window size
+        auto say_view = [&] { std::printf("view %d %.4f %u %u\n", aspect, SMART_CURVE, fin.w, fin.h); };
+        auto show_toast = [&](const char* label, const std::string& value, hud::Col c) {
+            toast_label = label; toast_value = value; toast_col = c; toast_t = mono_now(); ov_dirty = true;
+            say_state();
+        };
+        auto build_overlay = [&] {
+            if (!text_ok) return;
+            if (hud_on) {
+                std::vector<hud::Row> rows;
+                char b[96];
+                rows.push_back({"DLSS 5", neural ? "Be" : "Ki", neural ? hud::ON : hud::DIM, "D"});
+                rows.push_back({"Élesítés", SHARP_NAME[sharp], sharp ? hud::VALUE : hud::DIM, "S"});
+                rows.push_back({"Késleltetés mód", a.latency_mode ? "Gyors reakció" : "Egyenletes", hud::VALUE, "L"});
+                rows.push_back({"Képarány", ASPECT_NAME[aspect], hud::VALUE, "U"});
+                if (lsfg_mult >= 2) std::snprintf(b, sizeof b, "%dx (lsfg)", lsfg_mult); else std::snprintf(b, sizeof b, "Ki");
+                rows.push_back({"Frame gen", b, lsfg_mult >= 2 ? hud::ON : hud::DIM, ""});
+                hud::Row lat{"Kép késleltetés", "mérés…", hud::DIM, "", true};
+                if (shown_st.lat >= 0) {
+                    std::snprintf(b, sizeof b, "%.0f ms  (%.0f–%.0f)", shown_st.lat, shown_st.lat_min, shown_st.lat_max);
+                    lat.value = b; lat.vcol = shown_st.lat < 50 ? hud::ON : shown_st.lat < 80 ? hud::WARN : hud::WARN;
+                } else if (!a.present_wait) { lat.value = lsfg_mult >= 2 ? "frame gen alatt nem mérhető" : "nem mérhető"; }
+                rows.push_back(lat);
+                if (measure_card) {
+                    std::snprintf(b, sizeof b, "%d kép/s", shown_st.game); rows.push_back({"Játék", b, hud::VALUE, ""});
+                    std::snprintf(b, sizeof b, "%d kép/s  ·  %u×%u", shown_st.card, a.w, a.h);
+                    rows.push_back({"Kártya", b, hud::VALUE, ""});
+                }
+                std::snprintf(b, sizeof b, "%d kép/s  ·  %s", shown_st.shown,
+                              a.present_mode == VK_PRESENT_MODE_MAILBOX_KHR ? "Mailbox" : "FIFO (vsync)");
+                rows.push_back({"Kijelző", b, hud::VALUE, ""});
+                std::snprintf(b, sizeof b, "%.1f ms/kép", shown_st.gpu); rows.push_back({"GPU", b, hud::VALUE, ""});
+                hud::panel(text, hud_cv, "SubBridge Játéknézet", "F1", rows, hs);
+            } else hud_cv.reset(0, 0);
+            if (!toast_label.empty()) hud::toast(text, toast_cv, toast_label, toast_value, toast_col, hs);
+            else toast_cv.reset(0, 0);
+            if (size_t(hud_cv.w) * hud_cv.h + size_t(toast_cv.w) * toast_cv.h > OV_PX) { hud_cv.reset(0, 0); toast_cv.reset(0, 0); }
+            uint32_t* o = static_cast<uint32_t*>(ovbuf.mapped);
+            hud_cv.pack(o);
+            toast_cv.pack(o + size_t(hud_cv.w) * hud_cv.h);
+        };
+
         // per-frame objects
         VkCommandPoolCreateInfo cpi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = a.family;
@@ -440,17 +685,24 @@ int main(int argc, char** argv) {
             CK(vkResetFences(a.dev, 1, &fence));
             CK(vkResetCommandBuffer(cmd, 0));
             gpu_pending = false;
+            uint64_t q[2];
+            if (vkGetQueryPoolResults(a.dev, qpool, 0, 2, sizeof q, q, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS && q[1] > q[0]) {
+                acc.gpu += (q[1] - q[0]) * ts_period / 1e6; ++acc.gpu_n;
+            }
         };
         auto draw = [&](int slot, bool fresh) {
             if (!a.swap || a.swap_imgs.empty()) return;
             const auto t = std::chrono::steady_clock::now();
             gpu_wait();
+            std::lock_guard<std::recursive_mutex> swap_lock(a.swap_mx);
             uint32_t idx;
             VkResult r = vkAcquireNextImageKHR(a.dev, a.swap, 1000000000ull, acquired, VK_NULL_HANDLE, &idx);
             if (r == VK_ERROR_OUT_OF_DATE_KHR) { vkDeviceWaitIdle(a.dev); a.create_swapchain(); return; }
             VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             CK(vkBeginCommandBuffer(cmd, &bi));
+            vkCmdResetQueryPool(cmd, qpool, 0, 2);
+            vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, qpool, 0);
             if (fresh) {
                 image_barrier(cmd, img.handle, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, conv);
@@ -470,22 +722,70 @@ int main(int argc, char** argv) {
                 }
                 image_barrier(cmd, img.handle, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
             }
+            if (post_ok && a.swap_ext.width && (fin.w != a.swap_ext.width || fin.h != a.swap_ext.height)) {
+                vkDeviceWaitIdle(a.dev);
+                make_fin(a.swap_ext.width, a.swap_ext.height);
+                hs = std::clamp(a.swap_ext.height / 1440.0f, 0.6f, 2.0f);
+                {   const float r = (float(a.w) / a.h) / (float(fin.w) / fin.h);
+                    // undistorted middle would need a = 1 / r (> 1: the middle shows more of the picture per window
+                    // pixel than plain stretching); 3/4 of the way there, and a < 1.5 keeps the curve rising
+                    SMART_CURVE = r < 1.0f ? std::min(1.45f, 1.0f + 0.75f * (1.0f / r - 1.0f)) : 1.0f; }
+                if (text_ok) text.resize(int(std::lround(17 * hs)));
+                ov_dirty = true;
+                say_view();
+            }
+            if (ov_dirty) { build_overlay(); ov_dirty = false; }      // the GPU is done with the overlay buffer here
             VkImage dst = a.swap_imgs[idx];
             image_barrier(cmd, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-            VkClearColorValue black{}; VkImageSubresourceRange rng{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            vkCmdClearColorImage(cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &rng);
-            // letterbox: keep the picture's aspect, centred
-            const float s = std::min(float(a.swap_ext.width) / a.w, float(a.swap_ext.height) / a.h);
-            const int dw = int(a.w * s), dh = int(a.h * s);
-            const int ox = (int(a.swap_ext.width) - dw) / 2, oy = (int(a.swap_ext.height) - dh) / 2;
             VkImageBlit blit{};
             blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            blit.srcOffsets[1] = {int(a.w), int(a.h), 1};
             blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            blit.dstOffsets[0] = {ox, oy, 0}; blit.dstOffsets[1] = {ox + dw, oy + dh, 1};
-            vkCmdBlitImage(cmd, img.handle, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
-                           VK_FILTER_LINEAR);
+            if (post_ok) {
+                // sharpening at the picture's size, then the window-sized picture with the HUD
+                const float sv = SHARP_VAL[sharp];
+                int32_t pp[4] = {int32_t(a.w), int32_t(a.h), 0, 0}; std::memcpy(&pp[2], &sv, 4);
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, post);
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, post_layout, 0, 1, &post_set, 0, nullptr);
+                vkCmdPushConstants(cmd, post_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 16, pp);
+                vkCmdDispatch(cmd, (a.w + 15) / 16, (a.h + 15) / 16, 1);
+                image_barrier(cmd, outimg.handle, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+                image_barrier(cmd, fin.img, fin.fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+                fin.fresh = false;
+                const double tn = mono_now();
+                float ta = 0.0f;
+                if (!toast_cv.w) ta = 0.0f;
+                else if (tn - toast_t < 1300) ta = 1.0f;
+                else if (tn - toast_t < 1700) ta = float(1.0 - (tn - toast_t - 1300) / 400.0);
+                else if (!toast_label.empty()) { toast_label.clear(); ov_dirty = true; }
+                const int m = int(24 * hs);
+                int32_t pc2[16] = {int32_t(a.w), int32_t(a.h), int32_t(fin.w), int32_t(fin.h), aspect, 0, 0, 0,
+                                   m, m, hud_cv.w, hud_cv.h,
+                                   (int32_t(fin.w) - toast_cv.w) / 2, int(40 * hs), toast_cv.w, toast_cv.h};
+                std::memcpy(&pc2[5], &SMART_CURVE, 4); std::memcpy(&pc2[6], &ta, 4);
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pres);
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pres_layout, 0, 1, &pres_set, 0, nullptr);
+                vkCmdPushConstants(cmd, pres_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 64, pc2);
+                vkCmdDispatch(cmd, (fin.w + 15) / 16, (fin.h + 15) / 16, 1);
+                image_barrier(cmd, fin.img, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+                blit.srcOffsets[1] = {int(fin.w), int(fin.h), 1};
+                blit.dstOffsets[1] = {int(fin.w), int(fin.h), 1};
+                vkCmdBlitImage(cmd, fin.img, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                               VK_FILTER_NEAREST);
+            } else {
+                VkClearColorValue black{}; VkImageSubresourceRange rng{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                vkCmdClearColorImage(cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &rng);
+                // letterbox: keep the picture's aspect, centred
+                const float s = std::min(float(a.swap_ext.width) / a.w, float(a.swap_ext.height) / a.h);
+                const int dw = int(a.w * s), dh = int(a.h * s);
+                const int ox = (int(a.swap_ext.width) - dw) / 2, oy = (int(a.swap_ext.height) - dh) / 2;
+                blit.srcOffsets[1] = {int(a.w), int(a.h), 1};
+                blit.dstOffsets[0] = {ox, oy, 0}; blit.dstOffsets[1] = {ox + dw, oy + dh, 1};
+                vkCmdBlitImage(cmd, img.handle, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                               VK_FILTER_LINEAR);
+            }
+
             image_barrier(cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+            vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qpool, 1);
             CK(vkEndCommandBuffer(cmd));
             VkPipelineStageFlags wait = VK_PIPELINE_STAGE_TRANSFER_BIT;
             VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -496,8 +796,18 @@ int main(int argc, char** argv) {
             VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
             pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &rendered;
             pi.swapchainCount = 1; pi.pSwapchains = &a.swap; pi.pImageIndices = &idx;
+            const uint64_t pid = ++present_id;
+            VkPresentIdKHR pidi{VK_STRUCTURE_TYPE_PRESENT_ID_KHR};
+            pidi.swapchainCount = 1; pidi.pPresentIds = &pid;
+            if (a.present_wait) pi.pNext = &pidi;
             r = vkQueuePresentKHR(a.queue, &pi);
             gpu_pending = true;
+            if (fresh) ++acc.shown;
+            if (a.present_wait && fresh && measure_card && slot >= 0 && slot < 4 && slot_ts[slot] > 0) {
+                std::lock_guard<std::mutex> g(pw_mx);
+                pw_q.push_back({pid, slot_ts[slot], mono_now()});
+                while (pw_q.size() > 16) pw_q.pop_front();
+            }
             if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) { gpu_wait(); vkDeviceWaitIdle(a.dev); a.create_swapchain(); }
             if (fresh)
                 std::printf("done %d %.2f\n", slot,
@@ -523,6 +833,7 @@ int main(int argc, char** argv) {
             card.path = dev; card.w = a.w; card.h = a.h;
             card.fps = getenv("SB_V4L2_FPS") ? std::max(1, std::atoi(getenv("SB_V4L2_FPS"))) : 30;
             std::printf(card.open_dev() ? "card %u %u %u\n" : "nocard\n", card.w, card.h, card.fps);
+            measure_card = true;
         }
         // ===================================================================== SubBridge frame generation
         // The card's new pictures go through convert (+ DLSS 5) and the motion search on the async compute queue;
@@ -793,15 +1104,52 @@ int main(int argc, char** argv) {
         // next only 2 = a steady micro-judder, also with no frame generation at all. So a phase-locked clock follows
         // the card's real rate (picture counter × period, slowly corrected) and every picture is shown at its slot on
         // that clock + a small margin that covers the late ones (a few ms of extra delay). SB_NOPACE=1 turns it off.
-        const bool paced = direct && !(getenv("SB_NOPACE") && getenv("SB_NOPACE")[0] == '1');
         std::deque<std::pair<int, double>> pend;    // (staging slot, when to show it, CLOCK_MONOTONIC ms)
+        // fast latency mode: every picture shown the moment it arrives (MAILBOX), no pacing margin
+        const bool nopace = getenv("SB_NOPACE") && getenv("SB_NOPACE")[0] == '1';
+        bool paced = direct && !nopace && a.latency_mode == 0;
+        // one HUD key handler for both loops' window events
+        auto on_key = [&](int code) -> bool {       // true: the picture must be drawn again
+            if (code == 67) { hud_on = !hud_on; ov_dirty = true; say_state(); return true; }                  // F1
+            if (code == 40) { neural = !neural; show_toast("DLSS 5", neural ? "Be" : "Ki", neural ? hud::ON : hud::DIM); return true; }   // D
+            if (code == 30) { aspect = (aspect + 1) % 4; show_toast("Képarány", ASPECT_NAME[aspect], hud::VALUE); say_view(); return true; }  // U
+            if (code == 39) { sharp = (sharp + 1) % 4; show_toast("Élesítés", SHARP_NAME[sharp], hud::VALUE); return true; }  // S
+            if (code == 46) {                                                                                    // L
+                a.latency_mode ^= 1;
+                paced = direct && !nopace && a.latency_mode == 0;
+                pend.clear();
+                gpu_wait(); vkDeviceWaitIdle(a.dev); a.create_swapchain();
+                show_toast("Késleltetés", a.latency_mode ? "Gyors reakció" : "Egyenletes", hud::VALUE);
+                return true;
+            }
+            return false;
+        };
         int prev_drawn = -1;
         double pll_t = 1000.0 / std::max(1u, card.fps), pll_p = 0, pll_margin = 3.0;   // period, phase, margin (ms)
         uint32_t pll_seq = 0; bool pll_lock = false;
         unsigned st_late = 0;                        // pictures that came after their slot (shown at once)
         FILE* pace_trace = getenv("SB_PACE_TRACE") ? std::fopen(getenv("SB_PACE_TRACE"), "w") : nullptr;
         auto mono_ms = [] { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; };
+        acc.t0 = mono_now();
         while (running && !(a.fg && direct)) {
+            {   const double tn = mono_now();
+                if (tn - acc.t0 >= 1000) {
+                    const double sec = (tn - acc.t0) / 1000.0;
+                    shown_st.card = int(acc.card / sec + 0.5); shown_st.game = int(acc.game / sec + 0.5);
+                    shown_st.shown = int(acc.shown / sec + 0.5);
+                    shown_st.gpu = acc.gpu_n ? acc.gpu / acc.gpu_n : 0;
+                    {   std::lock_guard<std::mutex> g(pw_mx);
+                        if (!acc.lat.empty()) {
+                            double sum = 0, mn = 1e9, mx = 0;
+                            for (double v : acc.lat) { sum += v; mn = std::min(mn, v); mx = std::max(mx, v); }
+                            shown_st.lat = sum / acc.lat.size(); shown_st.lat_min = mn; shown_st.lat_max = mx;
+                            std::printf("lat %.1f %.1f %.1f %d %d\n", shown_st.lat, mn, mx, shown_st.game, shown_st.card);
+                        }
+                        acc.lat.clear(); }
+                    acc.card = acc.game = acc.shown = 0; acc.gpu = 0; acc.gpu_n = 0; acc.t0 = tn;
+                    if (hud_on) ov_dirty = true;
+                }
+            }
             fd_set rd; FD_ZERO(&rd); FD_SET(0, &rd); FD_SET(xfd, &rd);
             int maxfd = xfd;
             if (card.fd >= 0) { FD_SET(card.fd, &rd); maxfd = std::max(maxfd, card.fd); }
@@ -833,6 +1181,16 @@ int main(int argc, char** argv) {
                     if (card.grab(static_cast<uint8_t*>(stage[slot].mapped),
                                   share_due ? a.shm + a.slot_bytes * (share_slot ^ 1) : nullptr)) {
                         reopen_tries = 0;
+                        slot_ts[slot] = card.last_ts;
+                        ++acc.card;
+                        {   // the game's own new pictures (for the HUD), independent of the repeat logic below
+                            int ch = 0;
+                            for (int i = 0; i < 16384; ++i) {
+                                if (std::abs(int(card.sig[i]) - int(stat_sig[i])) > 3) ++ch;
+                                stat_sig[i] = card.sig[i];
+                            }
+                            if (ch >= 4 || card.fps <= 40) ++acc.game;
+                        }
                         if (share_due) {
                             share_slot ^= 1;
                             std::printf("o %d\n", share_slot);
@@ -949,6 +1307,7 @@ int main(int argc, char** argv) {
                     auto* k = reinterpret_cast<xcb_key_press_event_t*>(ev);
                     if (k->detail == 95 || k->detail == 41) a.set_fullscreen(!a.fullscreen);       // F11 / f
                     else if (k->detail == 9 && a.fullscreen) a.set_fullscreen(false);           // Esc
+                    else if (on_key(k->detail)) redraw = have_frame;
                     break; }
                 case XCB_BUTTON_PRESS: break;
                 case XCB_CONFIGURE_NOTIFY: {
@@ -985,6 +1344,10 @@ int main(int argc, char** argv) {
                         }
                     }
                     else if (line[0] == 'f' && line.size() > 2) want = std::atoi(line.c_str() + 2) & 1;
+                    else if (line[0] == 'a' && line.size() > 2) { aspect = std::clamp(std::atoi(line.c_str() + 2), 0, 3); say_state(); say_view(); redraw = have_frame; }
+                    else if (line[0] == 's' && line.size() > 2) { sharp = std::clamp(std::atoi(line.c_str() + 2), 0, 3); say_state(); redraw = have_frame; }
+                    else if (line[0] == 'h' && line.size() > 2) { hud_on = line[2] == '1'; ov_dirty = true; say_state(); redraw = have_frame; }
+                    else if (line[0] == 'l' && line.size() > 2 && (line[2] == '1') != (a.latency_mode == 1)) { on_key(46); redraw = have_frame; }
                 }
                 if (want >= 0 && running) {
                     std::memcpy(stage[want].mapped, a.shm + a.slot_bytes * want, a.slot_bytes);
@@ -996,6 +1359,8 @@ int main(int argc, char** argv) {
             if (redraw && have_frame) { draw(last_slot, fresh_look); fresh_look = false; }
         }
         card.close_dev();
+        pw_run = false;
+        if (pw_thread.joinable()) pw_thread.join();
         std::printf("closed\n");
         vkDeviceWaitIdle(a.dev);
     } catch (const std::exception& e) {

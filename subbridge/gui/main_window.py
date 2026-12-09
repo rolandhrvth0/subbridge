@@ -717,6 +717,13 @@ class MainWindow(QMainWindow):
     def _card_watch(self):
         """Capture card stream died (console rest mode, HDMI mode switch, USB reset): restart it in place."""
         gv = self.gameview
+        if gv is not None and getattr(gv, "state_changed", False):  # switched in the Game View window: remember it
+            gv.state_changed = False
+            st, p = gv.state, self.profile
+            p.neural = bool(st.get("n", p.neural))
+            p.view_sharp, p.view_latency = st.get("s", p.view_sharp), st.get("l", p.view_latency)
+            p.view_aspect, p.view_hud = st.get("a", p.view_aspect), bool(st.get("h", p.view_hud))
+            self._save_profile()
         if gv is not None and getattr(gv, "closed", False):       # the DLSS 5 view's window was closed
             crashed = getattr(gv, "crashed", False)
             gv.close()
@@ -858,9 +865,10 @@ class MainWindow(QMainWindow):
         if self.gameview is None and neural.view_available():
             try:
                 fi_mult = self.profile.fg_multiplier if self.profile.framegen in ("auto", "lsfg") else 0
-                self.gameview = neural.NrView(sess, self.overlay, self.phone_panel, neural=bool(self.profile.neural),
-                                              lsfg_mult=fi_mult,
-                                              stable=self.profile.nr_stable)
+                p = self.profile
+                self.gameview = neural.NrView(sess, self.overlay, self.phone_panel, neural=bool(p.neural),
+                                              lsfg_mult=fi_mult, stable=p.nr_stable, sharp=p.view_sharp,
+                                              latency=p.view_latency, aspect=p.view_aspect, hud=p.view_hud)
                 self.gameview.set_look(self.profile.nr_style, self.profile.nr_intensity, self.profile.nr_skin)
                 sess.audio_out_id = self.profile.device_audio_out
                 sess.set_audio(self.profile.device_audio_id, self.profile.device_audio)
@@ -1232,6 +1240,9 @@ class MainWindow(QMainWindow):
         self._save_profile()
         if hasattr(self.gameview, "set_look"):          # DLSS 5 view: the look changes live
             self.gameview.set_look(p.nr_style, p.nr_intensity, p.nr_skin)
+        if hasattr(self.gameview, "set_view"):          # sharpening / latency / aspect / HUD: live too
+            self.gameview.set_view(p.view_sharp, p.view_latency, p.view_aspect, p.view_hud)
+            self.gameview._send(f"n {1 if p.neural else 0}")
         self._update_overlay_ui()
         self.apply_theme()
         self._update_translator()
@@ -1480,6 +1491,9 @@ class MainWindow(QMainWindow):
         if gv is not None and not getattr(gv, "closed", False):
             geo = gv._geometry() if hasattr(gv, "_geometry") else None
             if geo:
+                if hasattr(gv, "_to_screen"):            # the worker view: any aspect mode
+                    a, b = gv._to_screen(0, 0, geo), gv._to_screen(gv.w, gv.h, geo)
+                    return a[0], a[1], b[0] - a[0], b[1] - a[1]
                 ox, oy, s = geo
                 return ox, oy, gv.w * s, gv.h * s
             try:

@@ -58,6 +58,11 @@ class Profile:
     nr_intensity: float = 0.75           # 0.25 .. 1.0
     nr_stable: bool = True               # DLSS 5 history + motion estimate: no flicker, ~10 ms more latency
     nr_skin: bool = True                 # faces keep the game's own detail
+    # Vulkan Game View (sb-nrview): also switched live in its window (F1 HUD, S, L, U, D) and saved back here
+    view_sharp: int = 2                  # 0 off, 1 light, 2 medium, 3 strong (contrast-adaptive sharpening)
+    view_latency: int = 0                # 0 even pacing (FIFO), 1 fast response (MAILBOX, shown on arrival)
+    view_aspect: int = 0                 # 0 original with bars, 1 smart widen, 2 fill (crop), 3 stretch
+    view_hud: bool = False               # the Game View's own status panel
     ask_launch: bool = True              # show "Start the Game View" (mode + preview + frame gen) every time
     upscale: bool = True                 # Game View bigger than the card picture: GPU upscaling + sharpening
     framegen: str = "auto"               # Game View frame generation: auto|lsfg|afmf|smooth|builtin|off (fgmodes)             # show the original (small) under the translation on the game

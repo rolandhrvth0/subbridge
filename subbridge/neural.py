@@ -210,7 +210,7 @@ class NrView:
     """Drop-in for the Game View (close / update_boxes / show_phone / show / raise_ / activateWindow / scale)."""
 
     def __init__(self, session, overlay, phone_panel, on_close=None, neural: bool = True, lsfg_mult: int = 0,
-                 stable: bool = True):
+                 stable: bool = True, sharp: int = 2, latency: int = 0, aspect: int = 0, hud: bool = False):
         from .capture.device import _clean_env, _die_with_parent
         self.session, self.overlay, self.phone_panel, self.on_close = session, overlay, phone_panel, on_close
         self.scale = 1.0
@@ -238,9 +238,19 @@ class NrView:
         self._stats = {"t0": time.time(), "in": 0, "size": 0, "fmt": 0, "over": 0, "done": 0, "ms": 0.0}
         self._phone = None
         self.closed = False
+        # the window's own switches (keys in it, or set_view from the settings): saved back into the profile
+        self.state = {"n": int(bool(neural)), "s": int(sharp), "l": int(latency), "h": int(bool(hud)), "a": int(aspect)}
+        self.state_changed = False
+        self.view = (int(aspect), 1.0, 0, 0)          # mode, smart-widen curve, window w, h (from the worker)
+        self.lat = None                               # last second: (avg, min, max ms, game fps, card fps)
         env = _clean_env()
         env["DISABLE_MANGOHUD"] = "1"
         env["SB_TEMPORAL"] = "1" if stable else "0"
+        env["SB_SHARP"], env["SB_LATENCY"] = str(int(sharp)), str(int(latency))
+        env["SB_ASPECT"], env["SB_HUD"] = str(int(aspect)), "1" if hud else "0"
+        font = Path(__file__).resolve().parent / "assets" / "fonts" / "InterVariable.ttf"
+        if font.is_file():
+            env["SB_FONT"] = str(font)
         if lsfg_mult >= 2:
             from . import fgmodes
             fi = fgmodes.info()
@@ -250,6 +260,7 @@ class NrView:
                 env["VK_ADD_LAYER_PATH"] = str(Path(fi.lsfg_json).parent)
                 env["VK_INSTANCE_LAYERS"] = fgmodes.LSFG_LAYER
                 env["LSFGVK_CONFIG"] = str(config_dir() / "lsfg-vk.toml")
+                env["SB_LSFG_MULT"] = str(int(lsfg_mult))
         d = nr_dir()
         from .paths import config_dir
         self._errlog = open(config_dir() / "sb-nrview.log", "a", encoding="utf-8", errors="replace")
@@ -322,6 +333,24 @@ class NrView:
                 log.info("DLSS 5 Game View window 0x%x", self.xid)
             elif line == "geom":
                 self._geo_t = 0.0
+            elif line.startswith("state "):
+                try:
+                    self.state = {k: int(v) for k, v in (kv.split("=") for kv in line.split()[1:])}
+                    self.state_changed = True
+                except ValueError:
+                    pass
+            elif line.startswith("view "):
+                try:
+                    _, m, c, w, h = line.split()
+                    self.view = (int(m), float(c), int(w), int(h))
+                    self._geo_t = 0.0
+                except ValueError:
+                    pass
+            elif line.startswith("lat "):
+                try:
+                    self.lat = tuple(float(x) for x in line.split()[1:6])
+                except ValueError:
+                    pass
             elif line.startswith("ready"):
                 log.info("DLSS 5 Game View ready (build %s ms)", line.split()[-1])
                 if self._look:
@@ -402,25 +431,53 @@ class NrView:
             win = dpy.create_resource_object("window", self.xid)
             g = win.get_geometry()
             pos = dpy.screen().root.translate_coords(win, 0, 0)
-            ww, wh = g.width, g.height
-            s = min(ww / self.w, wh / self.h)
-            ox = pos.x + (ww - self.w * s) / 2
-            oy = pos.y + (wh - self.h * s) / 2
-            self._geo = (ox, oy, s)
+            self._geo = (pos.x, pos.y, g.width, g.height)
         except Exception:  # noqa: BLE001
             self._geo = None
         return self._geo
 
+    def _to_screen(self, x: float, y: float, geo) -> tuple[float, float]:
+        """A point of the card picture -> the screen, exactly as present.comp draws it (all four aspect modes)."""
+        wx, wy, ww, wh = geo
+        W, H = self.w, self.h
+        mode, curve = self.view[0], self.view[1]
+        if mode == 1 and ww / wh <= W / H * 1.01:
+            mode = 0
+        if mode in (0, 2):
+            k = min(ww / W, wh / H) if mode == 0 else max(ww / W, wh / H)
+            return wx + (ww - W * k) / 2 + x * k, wy + (wh - H * k) / 2 + y * k
+        if mode == 3:
+            return wx + x * ww / W, wy + y * wh / H
+        # smart widen: picture x = (a u + (1 - a) u^3 + 1) / 2 * W for window u in [-1, 1]: invert (monotonic)
+        t = x / W * 2.0 - 1.0
+        lo, hi = -1.0, 1.0
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            if curve * mid + (1 - curve) * mid ** 3 < t:
+                lo = mid
+            else:
+                hi = mid
+        return wx + (lo + 1) / 2 * ww, wy + y * wh / H
+
     def _map_box(self, b: dict, geo) -> dict:
-        ox, oy, s = geo
         x0, y0, x1, y1 = b["rect"]
+        a = self._to_screen(x0, y0, geo)
+        c = self._to_screen(x1, y1, geo)
         m = dict(b)
-        m["rect"] = (ox + x0 * s, oy + y0 * s, ox + x1 * s, oy + y1 * s)
+        m["rect"] = (a[0], a[1], c[0], c[1])
+        sy = (c[1] - a[1]) / max(1e-6, y1 - y0)                 # text size follows the vertical scale
         if "px" in m:
-            m["px"] = m["px"] * s
+            m["px"] = m["px"] * sy
         if m.get("max_w"):
-            m["max_w"] = m["max_w"] * s
+            m["max_w"] = m["max_w"] * (c[0] - a[0]) / max(1e-6, x1 - x0)
         return m
+
+    def set_view(self, sharp: int, latency: int, aspect: int, hud: bool):
+        """Settings changed while the Game View is open: the worker switches at once."""
+        self._send(f"s {int(sharp)}")
+        self._send(f"l {int(latency)}")
+        self._send(f"a {int(aspect)}")
+        self._send(f"h {1 if hud else 0}")
 
     def update_boxes(self, boxes: list):
         geo = self._geometry()
@@ -435,10 +492,11 @@ class NrView:
         if not state or not state.get("items") or geo is None:
             self.phone_panel.show_state(None, QRect(), QRect())
             return
-        ox, oy, s = geo
         x0, y0, x1, y1 = state["rect"]
-        area = QRect(int(ox), int(oy), int(self.w * s), int(self.h * s))
-        phone = QRect(int(ox + x0 * s), int(oy + y0 * s), int((x1 - x0) * s), int((y1 - y0) * s))
+        a0, a1 = self._to_screen(0, 0, geo), self._to_screen(self.w, self.h, geo)
+        p0, p1 = self._to_screen(x0, y0, geo), self._to_screen(x1, y1, geo)
+        area = QRect(int(a0[0]), int(a0[1]), int(a1[0] - a0[0]), int(a1[1] - a0[1]))
+        phone = QRect(int(p0[0]), int(p0[1]), int(p1[0] - p0[0]), int(p1[1] - p0[1]))
         self.phone_panel.show_state(state, area, phone)
 
     # -- Game View interface ---------------------------------------------------------------------------------------

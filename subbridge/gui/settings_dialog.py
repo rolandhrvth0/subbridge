@@ -426,6 +426,22 @@ class SettingsDialog(QDialog):
         self.chk_up = QCheckBox(tr("up_on"), checked=self.p.upscale)
         self._row(f, "", self.chk_up, tr("up_hint"))
         from .. import neural, nrsetup
+        self.cmb_gv_sharp = None
+        if neural.view_available():
+            def combo(prefix, n, cur):
+                c = QComboBox()
+                for k in range(n):
+                    c.addItem(tr(f"{prefix}{k}"), k)
+                c.setCurrentIndex(max(0, c.findData(cur)))
+                return c
+            self.cmb_gv_sharp = combo("gv_sharp", 4, self.p.view_sharp)
+            self._row(f, tr("gv_sharp"), self.cmb_gv_sharp, tr("gv_sharp_hint"))
+            self.cmb_gv_aspect = combo("gv_aspect", 4, self.p.view_aspect)
+            self._row(f, tr("gv_aspect"), self.cmb_gv_aspect, tr("gv_aspect_hint"))
+            self.cmb_gv_lat = combo("gv_latency", 2, self.p.view_latency)
+            self._row(f, tr("gv_latency"), self.cmb_gv_lat, tr("gv_latency_hint"))
+            self.chk_gv_hud = QCheckBox(tr("gv_hud"), checked=self.p.view_hud)
+            self._row(f, "", self.chk_gv_hud, tr("gv_hud_hint"))
         self.chk_nr = None
         ok, why = nrsetup.probe() if nrsetup.platform_ok() else (False, tr("nr_linux_only"))
         if not ok:
@@ -624,6 +640,11 @@ class SettingsDialog(QDialog):
         p.framegen = self.cmb_fg.currentData() or "auto"
         p.fg_multiplier = int(self.cmb_fgx.currentData() or 2)
         p.upscale = self.chk_up.isChecked()
+        if self.cmb_gv_sharp is not None:
+            p.view_sharp = int(self.cmb_gv_sharp.currentData())
+            p.view_aspect = int(self.cmb_gv_aspect.currentData())
+            p.view_latency = int(self.cmb_gv_lat.currentData())
+            p.view_hud = self.chk_gv_hud.isChecked()
         p.ask_launch = self.chk_ask.isChecked()
         if self.chk_nr is not None:
             p.neural = self.chk_nr.isChecked()
