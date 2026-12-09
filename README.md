@@ -26,6 +26,18 @@ hangolva: a játék több mint 15 000 párbeszédsora előre, egyenként le van 
 `subbridge/assets/packs/lines-hu.json` – az angol szöveg nincs benne, csak OCR-tűrő kulcsok), a többit élőben fordítja.
 Más, feliratos játékokkal is működik, csak ott nincs előre fordított memória.
 
+### Újdonságok a 2.0-ban
+
+- **Játéknézet oldal** a főablakban: DLSS 5, élesítés (CAS, 4 fokozat), képarány – köztük **okos ultrawide**
+  (a kép közepe torzítatlan, csak a szélek nyúlnak) –, gyors késés mód, állapotpanel, frame gen; minden azonnal hat
+  a megnyitott Játéknézetre, és a program **méri a kártyától a képernyőig tartó késést**.
+- **VI Translator mód:** a [VI Translator](https://github.com/vi-translator/vi-translator-desktop) nyílt forrású magja
+  olvas és fordít, a közösség által ellenőrzött fordításaival (22 nyelv). A Fordítás oldalon választható.
+- **Streamereknek:** adásbiztos mód (a QR-kód, a PIN és a helyi cím rejtve), a feliratnapló **.srt**-be menthető.
+- **Élő mérések** a kezdőképernyőn: felirat késése, kép késése, felismerés, lefordított sorok.
+- **macOS (béta)**, új kinézet mind a négy felületen, Beállítások › **Készítők és források**.
+- **Névtelen használati statisztika** – csak ha engedélyezed (első indításkor kérdez, alapból ki).
+
 ### Mit tud
 
 - **Felirat a játék képén.** A fordítás pontosan az angol feliratdoboz helyére kerül, ugyanolyan dobozban, a
@@ -68,6 +80,7 @@ Töltsd le a legfrissebb kiadást a [Releases](../../releases) oldalról:
 
 - **Windows:** `SubBridge-Setup-x.y.z.exe`
 - **Linux (Mint/Ubuntu/Debian):** `subbridge_x.y.z_amd64.deb` – `sudo apt install ./subbridge_*.deb`
+- **macOS (béta, Apple Silicon):** `SubBridge-macos-arm64.dmg` – DLSS 5 és Vulkan Játéknézet nélkül
 - **Android:** `SubBridge-x.y.z.apk` – vagy app nélkül: olvasd be a QR-kódot, és a böngészőben fut (iPhone-on is).
 
 Első indításkor egy háromlépéses varázsló végigvezet: forrás kiválasztása, feliratterület kijelölése, telefon
@@ -92,7 +105,8 @@ Részletes súgó a programban (? gomb): Remote Play beállítása, capture card
 ### Adatvédelem
 
 Minden a gépeden marad. Online fordító választásakor **csak a felirat szövege** megy a választott szolgáltatáshoz.
-Nincs fiók, nincs felhő, nincs telemetria. Részletek: [PRIVACY.md](PRIVACY.md).
+Nincs fiók, nincs felhő. Névtelen használati statisztika csak akkor megy, ha első indításkor engedélyezed (csak
+számok: késés, sebesség, darabszámok – szöveg, kép, IP-cím soha). Részletek: [PRIVACY.md](PRIVACY.md).
 
 ---
 
@@ -100,6 +114,16 @@ Nincs fiók, nincs felhő, nincs telemetria. Részletek: [PRIVACY.md](PRIVACY.md
 
 SubBridge reads a game's subtitles from the picture, translates them and shows the translation **right where the
 original subtitle is**, **on your phone**, or both. It works with any game that shows subtitles.
+
+### New in 2.0
+
+- **Game View page** in the main window: DLSS 5, sharpening (CAS, 4 steps), aspect incl. **smart ultrawide**, fast
+  latency mode, status panel, frame generation – all live on the open Game View, with **measured card-to-screen latency**.
+- **VI Translator mode:** [VI Translator](https://github.com/vi-translator/vi-translator-desktop)'s open-source core
+  reads and translates with its community-reviewed translations (22 languages); selectable on the Translation page.
+- **For streamers:** stream-safe mode (QR code, PIN and local address hidden), subtitle log saved as **.srt**.
+- **Live numbers** on the home screen, **macOS (beta)**, a new look on all four surfaces, Settings › **Credits and sources**.
+- **Anonymous usage statistics** – only if you allow it (asked on first start, off by default).
 
 ### Features
 
@@ -131,13 +155,14 @@ Real footage (Linux · Remote Play (chiaki-ng) · PS5): see the pictures above a
 
 ### Install
 
-Get the latest build from [Releases](../../releases): Windows installer, Linux `.deb`, Android `.apk`.
+Get the latest build from [Releases](../../releases): Windows installer, Linux `.deb`, macOS `.dmg` (beta), Android `.apk`.
 iPhone and other phones need no app – scan the QR code and it runs in the browser.
 
 ### Privacy
 
 Everything stays on your computer. With an online translator **only the subtitle text** goes to that service.
-No account, no cloud, no telemetry. See [PRIVACY.md](PRIVACY.md).
+No account, no cloud. Anonymous usage statistics are sent only if you allow them on first start (numbers only –
+never text, pictures or IP addresses). See [PRIVACY.md](PRIVACY.md).
 
 ---
 
