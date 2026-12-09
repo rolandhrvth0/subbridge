@@ -25,6 +25,13 @@ QMainWindow, QDialog {{ background: {c['bg']}; }}
 #root, #content {{ background: {c['bg']}; }}
 QToolTip {{ background: {c['surface']}; color: {c['text']}; border: 1px solid {c['line']}; padding: 6px 9px; border-radius: 8px; }}
 
+/* 2.0 shell: slim rail + top bar */
+#rail {{ background: {c['side']}; border-right: 1px solid {c['line']}; }}
+#railBtn {{ background: transparent; border: 0; border-radius: 9px; padding: 4px 2px; font-size: 11px; font-weight: 600; color: {c['muted']}; }}
+#railBtn:hover {{ background: {c['surface2']}; color: {c['text']}; }}
+#railBtn:checked {{ background: {c['sidesel']}; color: {c['text']}; }}
+#topbar {{ background: {c['bg']}; border-bottom: 1px solid {c['line']}; }}
+#metricTile {{ background: {c['surface2']}; border: 0; border-radius: 8px; }}
 /* sidebar */
 #sidebar {{ background: {c['side']}; border-right: 1px solid {c['line']}; }}
 #brand {{ font-size: 17px; font-weight: 750; letter-spacing: -0.2px; }}

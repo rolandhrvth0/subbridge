@@ -5,9 +5,10 @@ import time
 import threading
 from html import escape
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
+                               QScrollArea,
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
@@ -106,7 +107,7 @@ class MainWindow(QMainWindow):
     def _build(self):
         """Apple-style window: sidebar (game chip + pages) and one page at a time. Every widget the logic uses keeps
         its old name, so behaviour did not change – only the arrangement and the look."""
-        from .apple import GameBadge, GameTile, Group, GroupRow, NavButton, section
+        from .apple import GameBadge, GameTile, Group, GroupRow, RailButton, section
         from PySide6.QtWidgets import QButtonGroup, QStackedWidget
         root = QWidget(objectName="root")
         self.setCentralWidget(root)
@@ -114,56 +115,56 @@ class MainWindow(QMainWindow):
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
 
-        # ---------------------------------------------------------------- sidebar
-        side = QFrame(objectName="sidebar")
-        side.setFixedWidth(236)
+        # ---------------------------------------------------------------- rail (2.0: slim icon rail)
+        side = QFrame(objectName="rail")
+        side.setFixedWidth(86)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(14, 18, 14, 14)
+        sl.setContentsMargins(8, 16, 8, 14)
         sl.setSpacing(4)
-        brow = QHBoxLayout()
-        logo = QLabel()
-        logo.setPixmap(QIcon(str(resource_dir() / "server" / "web" / "icon-192.png")).pixmap(28, 28))
-        bcol = QVBoxLayout()
-        bcol.setSpacing(0)
-        bcol.addWidget(QLabel(APP_NAME, objectName="brand"))
-        bcol.addWidget(QLabel(f"{VERSION}", objectName="version"))
-        brow.addWidget(logo)
-        brow.addSpacing(6)
-        brow.addLayout(bcol, 1)
-        sl.addLayout(brow)
-        sl.addSpacing(14)
+        logo = QLabel(alignment=Qt.AlignCenter)
+        logo.setPixmap(QIcon(str(resource_dir() / "server" / "web" / "icon-192.png")).pixmap(30, 30))
+        logo.setToolTip(f"{APP_NAME} {VERSION}")
+        sl.addWidget(logo)
+        sl.addSpacing(16)
+        self.nav = {}
+        self._navgroup = QButtonGroup(self)
+        for key, ic in (("home", "home"), ("source", "monitor"), ("view", "video"), ("phone", "phone"),
+                        ("translate", "languages")):
+            b = RailButton(ic, tr(f"rail_{key}"))
+            b.setToolTip(tr(f"nav_{key}"))
+            self._navgroup.addButton(b)
+            self.nav[key] = b
+            sl.addWidget(b, 0, Qt.AlignHCenter)
+        self.btn_history_nav = RailButton("clock", tr("rail_history"))
+        self.btn_history_nav.setToolTip(tr("nav_history"))
+        self.btn_history_nav.setCheckable(False)
+        sl.addWidget(self.btn_history_nav, 0, Qt.AlignHCenter)
+        sl.addStretch(1)
+        self.btn_settings = QToolButton(toolTip=tr("settings"))
+        self.btn_help = QToolButton(toolTip=tr("help"))
+        self.btn_theme = QToolButton()
+        for b in (self.btn_theme, self.btn_help, self.btn_settings):
+            b.setCursor(Qt.PointingHandCursor)
+            b.setIconSize(QSize(20, 20))
+            sl.addWidget(b, 0, Qt.AlignHCenter)
+        shell.addWidget(side)
+
+        # ---------------------------------------------------------------- top bar
         self.btn_game = QPushButton(objectName="gameChip")
         self.btn_game.setCursor(Qt.PointingHandCursor)
         gl = QHBoxLayout(self.btn_game)
-        gl.setContentsMargins(8, 6, 10, 6)
-        gl.addWidget(GameBadge(30))
+        gl.setContentsMargins(6, 4, 12, 4)
+        gl.setSpacing(8)
+        gl.addWidget(GameBadge(26))
         gcol = QVBoxLayout()
         gcol.setSpacing(0)
         gcol.addWidget(QLabel("GTA VI", objectName="rowTitle"))
         gcol.addWidget(QLabel(tr("game_chip_sub"), objectName="small"))
         gl.addLayout(gcol, 1)
-        self.btn_game.setMinimumHeight(54)
-        sl.addWidget(self.btn_game)
-        sl.addSpacing(12)
-        self.nav = {}
-        self._navgroup = QButtonGroup(self)
-        for key, ic in (("home", "home"), ("source", "monitor"), ("view", "video"), ("phone", "phone"),
-                        ("translate", "languages")):
-            b = NavButton(ic, tr(f"nav_{key}"))
-            self._navgroup.addButton(b)
-            self.nav[key] = b
-            sl.addWidget(b)
-        self.btn_history_nav = NavButton("clock", tr("nav_history"))
-        self.btn_history_nav.setCheckable(False)
-        sl.addWidget(self.btn_history_nav)
-        sl.addStretch(1)
+        self.btn_game.setMinimumHeight(42)
+        self.btn_game.setMinimumWidth(190)
         self.status_pill = QLabel(tr("stopped"), objectName="statusPill")
-        prow = QHBoxLayout()
-        prow.addWidget(self.status_pill)
-        prow.addStretch(1)
-        sl.addLayout(prow)
-        sl.addSpacing(8)
-        pr = QHBoxLayout()
+        pr = QHBoxLayout()  # profile
         pr.setSpacing(4)
         self.cmb_profile = QComboBox(toolTip=tr("profile_tip"))
         self.cmb_profile.setMinimumWidth(110)
@@ -179,30 +180,36 @@ class MainWindow(QMainWindow):
         self.btn_profile.setStyleSheet("QToolButton::menu-indicator { image: none; }")
         pr.addWidget(self.cmb_profile, 1)
         pr.addWidget(self.btn_profile)
-        sl.addLayout(pr)
-        sl.addSpacing(6)
-        tools = QHBoxLayout()
-        tools.setSpacing(2)
-        self.btn_settings = QToolButton(toolTip=tr("settings"))
-        self.btn_help = QToolButton(toolTip=tr("help"))
         self.btn_news = QToolButton(toolTip=tr("news"))
         self.btn_news.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.btn_report = QToolButton(toolTip=tr("report"))
-        self.btn_theme = QToolButton()
         self.btn_lang = QToolButton(toolTip="Magyar / English")
         self.btn_lang.setText("EN" if self.settings.language == "hu" else "HU")
-        for b in (self.btn_settings, self.btn_help, self.btn_news, self.btn_report, self.btn_theme, self.btn_lang):
+        topbar = QFrame(objectName="topbar")
+        tb = QHBoxLayout(topbar)
+        tb.setContentsMargins(22, 10, 18, 10)
+        tb.setSpacing(10)
+        tb.addWidget(self.btn_game)
+        tb.addSpacing(6)
+        tb.addWidget(self.status_pill, 0, Qt.AlignVCenter)
+        tb.addStretch(1)
+        tb.addWidget(QLabel(tr("profile_label"), objectName="muted"))
+        tb.addLayout(pr)
+        tb.addSpacing(8)
+        for b in (self.btn_news, self.btn_report, self.btn_lang):
             b.setCursor(Qt.PointingHandCursor)
-            tools.addWidget(b)
-        tools.addStretch(1)
-        sl.addLayout(tools)
-        shell.addWidget(side)
+            tb.addWidget(b)
 
         # ---------------------------------------------------------------- pages
         content = QWidget(objectName="content")
-        cl = QVBoxLayout(content)
-        cl.setContentsMargins(34, 26, 34, 24)
-        cl.setSpacing(16)
+        outer = QVBoxLayout(content)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(topbar)
+        cl = QVBoxLayout()
+        cl.setContentsMargins(28, 20, 28, 20)
+        cl.setSpacing(14)
+        outer.addLayout(cl, 1)
         # alert banner (all pages)
         self.alert = QFrame(objectName="alert")
         al = QHBoxLayout(self.alert)
@@ -239,47 +246,31 @@ class MainWindow(QMainWindow):
             self.pages.addWidget(w)
             return v
 
-        # --- home -----------------------------------------------------------
+        # --- home: control room (2.0) ------------------------------------------
         self.btn_start = QPushButton(tr("start"), objectName="primary")
         self.btn_start.setCursor(Qt.PointingHandCursor)
-        self.btn_start.setMinimumWidth(170)
-        self.btn_start.setMinimumHeight(44)
-        from .apple import HeroBanner
-        hw = QWidget()
-        hv = QVBoxLayout(hw)
-        hv.setContentsMargins(0, 0, 0, 0)
-        hv.setSpacing(14)
-        self.hero = HeroBanner(tr("home_title"), tr("home_sub"), self.btn_start)
-        hv.addWidget(self.hero)
+        self.btn_start.setMinimumHeight(46)
         from .apple import MetricCard
-        mrow = QHBoxLayout()
-        mrow.setSpacing(12)
-        self.m_sub, self.m_view = MetricCard(tr("m_sub")), MetricCard(tr("m_view"))
-        self.m_read, self.m_lines = MetricCard(tr("m_read")), MetricCard(tr("m_lines"))
-        for m in (self.m_sub, self.m_view, self.m_read, self.m_lines):
-            mrow.addWidget(m, 1)
-        hv.addLayout(mrow)
-        self._lat_hist: list[int] = []
-        self._metrics_idle()
-        self._metric_timer = QTimer(self, interval=1000, timeout=self._metric_view)
-        self._metric_timer.start()
-        self.pages.addWidget(hw)
-        cols = QHBoxLayout()
-        cols.setSpacing(18)
-        lcol, rcol = QVBoxLayout(), QVBoxLayout()
+        hw = QWidget()
+        hv = QHBoxLayout(hw)
+        hv.setContentsMargins(0, 0, 0, 0)
+        hv.setSpacing(18)
+        lcol = QVBoxLayout()
         lcol.setSpacing(10)
-        rcol.setSpacing(10)
-        cols.addLayout(lcol, 3)
-        cols.addLayout(rcol, 2)
-        hv.addLayout(cols, 1)
-        lcol.addWidget(section(tr("home_live")))
+        hv.addLayout(lcol, 1)
+        thead = QVBoxLayout()
+        thead.setSpacing(2)
+        thead.addWidget(QLabel(tr("home_title"), objectName="pageTitle"))
+        thead.addWidget(QLabel(tr("home_sub"), objectName="pageSub", wordWrap=True))
+        lcol.addLayout(thead)
+        lcol.addSpacing(4)
         pv = Group()
         pvl = QVBoxLayout()
         pvl.setContentsMargins(10, 10, 10, 10)
         pvl.setSpacing(8)
         self.preview = PreviewWidget()
         self.preview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.preview.setMinimumHeight(240)
+        self.preview.setMinimumHeight(300)
         pvl.addWidget(self.preview, 1)
         prow2 = QHBoxLayout()
         self.lbl_stats = QLabel(objectName="small")
@@ -293,7 +284,7 @@ class MainWindow(QMainWindow):
         self.lbl_ovstate.hide()
         pvl.addWidget(self.lbl_ovstate)
         pv.lay.addLayout(pvl)
-        lcol.addWidget(pv, 1)
+        lcol.addWidget(pv, 3)
         lcol.addWidget(section(tr("last")))
         last = Group()
         ll = QVBoxLayout()
@@ -310,10 +301,38 @@ class MainWindow(QMainWindow):
         lrow.addWidget(self.btn_history)
         ll.addLayout(lrow)
         last.lay.addLayout(ll)
-        lcol.addWidget(last)
+        lcol.addWidget(last, 1)
         self._log: dict[int, dict] = {}
         self.history: dict[int, dict] = {}            # every subtitle of this session (Subtitle history)
 
+        # right: the control column
+        rwrap = QScrollArea(widgetResizable=True)
+        rwrap.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        rwrap.setFixedWidth(392)
+        rw = QWidget()
+        rwrap.setWidget(rw)
+        rcol = QVBoxLayout(rw)
+        rcol.setContentsMargins(0, 0, 8, 0)
+        rcol.setSpacing(10)
+        ctl = QFrame(objectName="card")
+        ctll = QVBoxLayout(ctl)
+        ctll.setContentsMargins(16, 14, 16, 16)
+        ctll.setSpacing(10)
+        ctll.addWidget(QLabel(tr("home_control"), objectName="cardTitle"))
+        ctll.addWidget(self.btn_start)
+        mgrid = QGridLayout()
+        mgrid.setSpacing(8)
+        self.m_sub, self.m_view = MetricCard(tr("m_sub")), MetricCard(tr("m_view"))
+        self.m_read, self.m_lines = MetricCard(tr("m_read")), MetricCard(tr("m_lines"))
+        for i, m in enumerate((self.m_sub, self.m_view, self.m_read, self.m_lines)):
+            m.setObjectName("metricTile")
+            mgrid.addWidget(m, i // 2, i % 2)
+        ctll.addLayout(mgrid)
+        rcol.addWidget(ctl)
+        self._lat_hist: list[int] = []
+        self._metrics_idle()
+        self._metric_timer = QTimer(self, interval=1000, timeout=self._metric_view)
+        self._metric_timer.start()
         rcol.addWidget(section(tr("home_quick")))
         quick = Group()
         self.tile_overlay = quick.add(GroupRow("layers", tr("tile_overlay")))
@@ -327,6 +346,8 @@ class MainWindow(QMainWindow):
         self.row_obs = mini.add(GroupRow("broadcast", tr("obs_title"), kind="nav"))
         rcol.addWidget(mini)
         rcol.addStretch(1)
+        hv.addWidget(rwrap)
+        self.pages.addWidget(hw)
 
         # --- source ---------------------------------------------------------
         sv = page(tr("nav_source"), tr("source_sub"))

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Property, QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
+from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout,
                                QWidget)
 
 
@@ -196,6 +196,24 @@ class NavButton(QPushButton):
     def recolor(self, colors: dict):
         from .icons import icon
         self.setIcon(icon(self.icon_name, colors["accent"] if self.isChecked() else colors["muted"], 18))
+
+
+class RailButton(QToolButton):
+    """2.0 navigation: icon with a short label under it, in the slim rail on the left."""
+
+    def __init__(self, icon_name: str, text: str, parent=None):
+        super().__init__(parent, objectName="railBtn")
+        self.icon_name = icon_name
+        self.setText(text)
+        self.setCheckable(True)
+        self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setIconSize(QSize(21, 21))
+        self.setFixedSize(70, 58)
+
+    def recolor(self, colors: dict):
+        from .icons import icon
+        self.setIcon(icon(self.icon_name, colors["accent"] if self.isChecked() else colors["muted"], 21))
 
 
 _PIX: dict = {}
