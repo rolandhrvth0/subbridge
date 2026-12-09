@@ -446,6 +446,22 @@ class MainWindow(QMainWindow):
 
         # --- translation ----------------------------------------------------
         tv = page(tr("nav_translate"), tr("translate_sub"))
+        tv.addWidget(section(tr("core_title")))
+        from .view_page import Seg
+        cg = Group()
+        cl2 = QVBoxLayout()
+        cl2.setContentsMargins(16, 14, 16, 14)
+        cl2.setSpacing(8)
+        self.seg_core = Seg([tr("core_vit"), tr("core_sb")], self._on_core)
+        crow2 = QHBoxLayout()
+        crow2.addWidget(self.seg_core)
+        crow2.addStretch(1)
+        cl2.addLayout(crow2)
+        self.lbl_core = QLabel(objectName="small", wordWrap=True)
+        cl2.addWidget(self.lbl_core)
+        cg.lay.addLayout(cl2)
+        tv.addWidget(cg)
+        self._update_core()
         tv.addWidget(section(tr("translator")))
         trc = Group()
         tl = QVBoxLayout()
@@ -1065,6 +1081,8 @@ class MainWindow(QMainWindow):
         self.engine.profile = self.profile
 
     def _update_translator(self):
+        if hasattr(self, "seg_core"):
+            self._update_core()
         p = self.profile
         self.cmb_engine.blockSignals(True)
         self.cmb_engine.setCurrentIndex(max(0, self.cmb_engine.findData(p.engine)))
@@ -1513,6 +1531,34 @@ class MainWindow(QMainWindow):
 
     OV_COLORS = {"ok": "#3fb950", "ok_textless": "#3fb950", "reading": "#3fb950", "no_subtitle": "#d29922", "covered": "#d29922",
                  "no_window": "#f85149", "error": "#f85149"}
+
+    # ------------------------------------------------------------------ reading/translating core
+    def _update_core(self):
+        from .. import vit
+        ok = vit.available()
+        self.seg_core.set(0 if (self.profile.core == "vit" and ok) else 1)
+        self.seg_core.buttons[0].setEnabled(ok)
+        if not ok:
+            self.lbl_core.setText(tr("core_vit_na"))
+        elif self.profile.core == "vit":
+            packs = sorted(p.stem.split("-")[-1] for p in vit.DATA.glob("shared-*-*.bin"))
+            self.lbl_core.setText(tr("core_vit_on", n=len(packs)))
+        else:
+            self.lbl_core.setText(tr("core_sb_on"))
+
+    def _on_core(self, i: int):
+        want = "vit" if i == 0 else "subbridge"
+        if want == self.profile.core:
+            return
+        was = self.engine.running
+        if was:
+            self.engine.stop()
+        self.profile.core = want
+        self._save_profile()
+        self.engine.profile = self.profile
+        self._update_core()
+        if was:
+            self.toggle_run()
 
     # ------------------------------------------------------------------ home page live numbers
     def _metrics_idle(self):

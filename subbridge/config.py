@@ -63,6 +63,7 @@ class Profile:
     view_latency: int = 0                # 0 even pacing (FIFO), 1 fast response (MAILBOX, shown on arrival)
     view_aspect: int = 0                 # 0 original with bars, 1 smart widen, 2 fill (crop), 3 stretch
     view_hud: bool = False               # the Game View's own status panel
+    core: str = "vit"                    # 2.0: "vit" VI Translator's core (when available) or "subbridge" own engine
     ask_launch: bool = True              # show "Start the Game View" (mode + preview + frame gen) every time
     upscale: bool = True                 # Game View bigger than the card picture: GPU upscaling + sharpening
     framegen: str = "auto"               # Game View frame generation: auto|lsfg|afmf|smooth|builtin|off (fgmodes)             # show the original (small) under the translation on the game

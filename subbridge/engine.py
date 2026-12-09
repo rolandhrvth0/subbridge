@@ -246,7 +246,7 @@ class Engine:
         self.window_id = window_id
         self._stop.clear()
         from . import vit
-        if vit.available():
+        if self.profile.core == "vit" and vit.available():
             # VI Translator mode: VI Translator's core reads, translates and draws (see vit.py)
             self._thread = threading.Thread(target=self._vit_loop, name="engine-vit", daemon=True)
             self._thread.start()
