@@ -422,6 +422,7 @@ class MainWindow(QMainWindow):
         pl2.addWidget(section(tr("obs_title")))
         obs = Group()
         self.row_streamer = obs.add(GroupRow("broadcast", tr("obs_streamer")))
+        self.row_safe = obs.add(GroupRow("shield", tr("s_streamer")))
         ol = QVBoxLayout()
         ol.setContentsMargins(18, 16, 18, 16)
         ol.setSpacing(10)
@@ -628,6 +629,7 @@ class MainWindow(QMainWindow):
         self.row_obs.clicked.connect(lambda: self.show_page("phone"))
         # streamer mode = the on-screen translation off: English stays on your screen, viewers get the OBS page
         self.row_streamer.clicked.connect(lambda: self.chk_overlay.setChecked(not self.chk_overlay.isChecked()))
+        self.row_safe.clicked.connect(self._toggle_safe)
         if not getattr(self.settings, "game", ""):
             self.show_page("game")
 
@@ -830,6 +832,7 @@ class MainWindow(QMainWindow):
             self.tile_card.set_state("action", tr("tile_card_how"), c)
         self.row_phone.set_state("action", tr("home_phone_sub"), c)
         self.row_obs.set_state("action", tr("obs_row_sub"), c)
+        self.row_safe.set_state("on" if self.settings.streamer_mode else "off", tr("safe_sub"), c)
         self.row_streamer.set_state("on" if not p.overlay else "off",
                                     tr("obs_streamer_on") if not p.overlay else tr("obs_streamer_off"), c)
 
@@ -1339,6 +1342,13 @@ class MainWindow(QMainWindow):
     def phone_url(self) -> str:
         proto = "https" if self.settings.https else "http"
         return f"{proto}://{lan_ip()}:{self.settings.port}/"
+
+    def _toggle_safe(self):
+        self.settings.streamer_mode = not self.settings.streamer_mode
+        self.settings.save()
+        self._revealed = False
+        self._update_phone()
+        self._update_tiles()
 
     def _reveal_phone(self):
         """Streamer mode: show the QR code, address and PIN for 15 seconds."""
