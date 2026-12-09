@@ -787,7 +787,10 @@ class Engine:
                 self.cb.stats({"fps": frames / (now - t_stat), "ocr_ms": ocr_ms / max(frames, 1),
                                "overlay": ov_live.health() if ov_live is not None else None})
                 frames, t_stat, ocr_ms = 0, now, 0.0
-            self._stop.wait(max(0.0, tick - (time.time() - t0)))
+            # 2.0: a new line waiting for its confirming read is read again soon (not a whole tick later): the
+            # phone / history get it ~170 ms sooner, and only new lines cost the extra reads
+            wait = 0.08 if any(t is None for t in tracker.last_ids) else tick
+            self._stop.wait(max(0.0, wait - (time.time() - t0)))
         if classic:
             classic.clear()
         self._clear_overlay()

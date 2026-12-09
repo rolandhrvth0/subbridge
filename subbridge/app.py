@@ -207,10 +207,7 @@ def main(argv=None):
         splash = Splash(settings.language)
         splash.show()
         splash.set_status("Betöltés…" if settings.language == "hu" else "Loading…")
-        t_end = time.monotonic() + 0.9                           # let the intro play before the heavy build
-        while time.monotonic() < t_end:
-            app.processEvents()
-            time.sleep(0.01)
+        app.processEvents()                                      # 2.0: paint it, then build at once (no fixed wait)
     from .gui.main_window import MainWindow
     from .gui.wizard import Wizard
     win = MainWindow(settings)

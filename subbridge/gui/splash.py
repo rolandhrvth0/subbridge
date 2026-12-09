@@ -45,12 +45,12 @@ class Splash(QWidget):
     def elapsed(self) -> float:
         return time.monotonic() - self.t0
 
-    def finish(self, then, min_s: float = 2.3):
+    def finish(self, then, min_s: float = 0.7):
         """Close after the intro has played at least `min_s` seconds (fade out), then call `then`."""
         wait = max(0, int((min_s - self.elapsed()) * 1000))
 
         def fade():
-            self._fade -= 0.09
+            self._fade -= 0.2
             if self._fade <= 0:
                 self.timer.stop()
                 self.close()
