@@ -1,7 +1,7 @@
 # Third-party software / Harmadik féltől származó szoftverek
 
-SubBridge itself is MIT licensed (see `LICENSE`). The packaged desktop builds and the Android app include
-or use the components below. Each remains under its own licence; the full texts are available at the
+SubBridge is licensed under the GNU AGPL-3.0-only (see `LICENSE`; versions up to 1.3.5 were MIT). The packaged
+desktop builds and the Android app include or use the components below. Each remains under its own licence; the full texts are available at the
 linked projects. Components under the LGPL are used as separate, replaceable dynamic libraries.
 
 ## Desktop application
@@ -32,9 +32,18 @@ linked projects. Components under the LGPL are used as separate, replaceable dyn
 | [Figtree](https://github.com/erikdkennedy/figtree) font | in-game overlay subtitles | SIL OFL 1.1 |
 | [SCOWL](http://wordlist.aspell.net) word list | filtering HUD text | SCOWL licence (`subbridge/assets/wordlist/COPYRIGHT-SCOWL.txt`) |
 | Python | runtime (PyInstaller builds) | PSF-2.0 |
+| [VI Translator](https://github.com/vi-translator/vi-translator-desktop) core ([vi-translator-client-core](https://github.com/vi-translator/vi-translator-client-core)) and desktop readers, in `vit-bridge` | VI Translator mode: reading, translation memory, reviewed translations, overlay page | AGPL-3.0-only |
+| [oar-ocr](https://github.com/GreatV/oar-ocr) + [ONNX Runtime](https://onnxruntime.ai) | PaddleOCR reader in VI Translator mode | Apache-2.0 / MIT |
+| [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) PP-OCR models (downloaded on first use) | text recognition models | Apache-2.0 |
+| [AMD FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) (algorithm, re-implemented in `tools/nr/post.comp`) | Game View sharpening | MIT |
+| [FreeType](https://freetype.org) | Game View status panel text | FreeType License (FTL) |
 
 Online translators (DeepL, Google Cloud Translation, LibreTranslate) are separate services used only with
 your own key or server and under their own terms.
+
+VI Translator's reviewed translations and game layout data are downloaded at run time by its core from
+vitranslator.app (VI Translator's own static files); they are VI Translator's data and are not redistributed with
+SubBridge. Portions of this software are copyright © The FreeType Project (www.freetype.org). All rights reserved.
 
 ## Android application
 

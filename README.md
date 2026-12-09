@@ -166,6 +166,9 @@ capture (window / screen / capture card) → subtitle box detection → OCR → 
 
 ## Licenc / License
 
-MIT – see [LICENSE](LICENSE). Third-party components: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+GNU AGPL-3.0-only – see [LICENSE](LICENSE). From 2.0 SubBridge includes [VI Translator](https://github.com/vi-translator/vi-translator-desktop)'s
+open-source core (AGPL-3.0-only), so the whole program is under the same licence; versions up to 1.3.5 were released
+under the MIT License. Third-party components: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (also in the app:
+Settings → Credits and sources).
 SubBridge is an independent project and is not affiliated with any game publisher or platform holder.
 All trademarks belong to their owners.

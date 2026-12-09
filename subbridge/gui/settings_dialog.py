@@ -76,6 +76,7 @@ class SettingsDialog(QDialog):
         self._add("glossary", tr("s_glossary"), self._page_glossary())
         self._add("network", tr("s_network"), self._page_network())
         self._add("general", tr("s_general"), self._page_general())
+        self._add("credits", tr("s_credits"), self._page_credits())
         self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.nav.setCurrentRow(self._ids.index(page) if page in self._ids else 0)
 
@@ -505,6 +506,23 @@ class SettingsDialog(QDialog):
             (QMessageBox.information if ok else QMessageBox.warning)(self, tr("nr_title"), msg + (
                 "\n\n" + tr("nr_reopen") if ok else ""))
         QTimer.singleShot(200, tick)
+
+    def _page_credits(self):
+        """Every open-source project, model, data source, font and picture SubBridge uses (subbridge/credits.py)."""
+        from .. import VERSION, credits
+        w, v, f = self._page(tr("s_credits"), tr("cr_intro", lic=credits.LICENCE))
+        src = QLabel(f'<a href="{credits.SOURCE_URL}">{credits.SOURCE_URL}</a> · SubBridge {VERSION} · '
+                     f'{credits.LICENCE}', objectName="small", openExternalLinks=True)
+        v.insertWidget(v.count() - 1, src)
+        for hu_title, en_title, items in credits.GROUPS:
+            v.insertWidget(v.count() - 1, QLabel(hu_title if self.hu else en_title, objectName="groupTitle"))
+            for name, url, lic, hu, en in items:
+                row = QLabel(f'<a href="{url}"><b>{name}</b></a> &nbsp;<span style="opacity:.65">{lic}</span><br>'
+                             f'{hu if self.hu else en}', wordWrap=True, openExternalLinks=True)
+                row.setTextFormat(Qt.RichText)
+                row.setContentsMargins(0, 4, 0, 6)
+                v.insertWidget(v.count() - 1, row)
+        return w
 
     def _page_glossary(self):
         w, v, _ = self._page(tr("s_glossary"), tr("s_glossary_sub"))

@@ -158,5 +158,5 @@ class Splash(QWidget):
         f5.setPixelSize(11)
         p.setFont(f5)
         p.setPen(QColor(141, 149, 164, int(150 * a)))
-        lic = "Ingyenes és nyílt forráskódú (MIT)" if self.lang == "hu" else "Free and open source (MIT)"
+        lic = "Ingyenes és nyílt forráskódú (AGPL-3.0)" if self.lang == "hu" else "Free and open source (AGPL-3.0)"
         p.drawText(QRectF(28, h - 34, w - 56, 16), Qt.AlignLeft | Qt.AlignVCenter, lic)

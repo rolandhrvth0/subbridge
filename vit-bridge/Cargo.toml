@@ -1,0 +1,25 @@
+[workspace]
+
+[package]
+name = "vit-bridge"
+version = "2.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "SubBridge's VI Translator mode: VI Translator's open-source core (reading, translation memory, reviewed translations, TV page) fed with SubBridge's capture-card pictures"
+publish = false
+
+[dependencies]
+# VI Translator's core (AGPL-3.0-only, https://github.com/vi-translator/vi-translator-client-core), pinned
+vi-translator-core = { git = "https://github.com/vi-translator/vi-translator-client-core", rev = "e603147", features = ["offline"] }
+anyhow = "1.0.104"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "bmp"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+oar-ocr = "0.11.0"
+tesseract = "0.15"
+memmap2 = "0.9"
+
+[profile.release]
+lto = "thin"
