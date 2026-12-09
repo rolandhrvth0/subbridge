@@ -199,6 +199,8 @@ def main(argv=None):
         return 0
 
     settings = AppSettings.load()
+    from . import telemetry
+    telemetry.attach(settings)
     splash = None
     if "--start" not in args and "--no-splash" not in args:      # the Remote Play launcher wants speed
         from .gui.splash import Splash
@@ -224,6 +226,9 @@ def main(argv=None):
             else:
                 settings.first_run_done = True
                 settings.save()
+        if not settings.telemetry_asked:
+            from .gui.consent import ask_statistics
+            ask_statistics(win, settings)
 
     def reveal():
         win.show()

@@ -97,6 +97,9 @@ class AppSettings:
     first_run_done: bool = False
     game_setup_done: bool = False        # confirmed the recommended in-game subtitle settings
     online_feed: bool = True             # news, slang/role packs and update notice from the project site
+    telemetry: bool = False              # 2.0: anonymous usage statistics, opt-in only (see telemetry.py)
+    telemetry_asked: bool = False        # the first-start question was answered (yes or no)
+    telemetry_id: str = ""               # random, made when turned on, forgotten when turned off
     theme: str = "dark"
     ocr_auto_done: bool = False          # 1.0.2: old default "tesseract" profiles moved to "auto" once
     profiles: list[dict] = field(default_factory=lambda: [asdict(Profile())])

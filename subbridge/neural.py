@@ -21,6 +21,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import telemetry
+
 log = logging.getLogger(__name__)
 
 
@@ -349,6 +351,7 @@ class NrView:
             elif line.startswith("lat "):
                 try:
                     self.lat = tuple(float(x) for x in line.split()[1:6])
+                    telemetry.stats.latency_ms(self.lat[0])
                 except ValueError:
                     pass
             elif line.startswith("ready"):

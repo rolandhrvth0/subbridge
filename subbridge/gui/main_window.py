@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBox
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
+from .. import telemetry
 from ..branding import APP_NAME, VERSION
 from ..capture import CaptureError, create_backend
 from ..config import AppSettings, Profile
@@ -96,6 +97,9 @@ class MainWindow(QMainWindow):
         self._autostart_pending = False
         self._sources_timer = QTimer(self, interval=3000, timeout=self._auto_refresh)
         self._sources_timer.start()
+        self._stats_timer = QTimer(self, interval=600_000, timeout=telemetry.stats.tick)
+        self._stats_timer.start()
+        QTimer.singleShot(5000, self._stats_gpu)
         self.btn_start.setFocus()
 
     # ------------------------------------------------------------------ layout
@@ -870,6 +874,7 @@ class MainWindow(QMainWindow):
                                               lsfg_mult=fi_mult, stable=p.nr_stable, sharp=p.view_sharp,
                                               latency=p.view_latency, aspect=p.view_aspect, hud=p.view_hud)
                 self.gameview.set_look(self.profile.nr_style, self.profile.nr_intensity, self.profile.nr_skin)
+                telemetry.stats.mode("game_view_dlss5" if p.neural else "game_view")
                 sess.audio_out_id = self.profile.device_audio_out
                 sess.set_audio(self.profile.device_audio_id, self.profile.device_audio)
                 logging.getLogger(__name__).info("Game View: Vulkan worker view (DLSS 5 %s, lsfg %s×)",
@@ -1465,7 +1470,16 @@ class MainWindow(QMainWindow):
     OV_COLORS = {"ok": "#3fb950", "ok_textless": "#3fb950", "reading": "#3fb950", "no_subtitle": "#d29922", "covered": "#d29922",
                  "no_window": "#f85149", "error": "#f85149"}
 
+    def _stats_gpu(self):
+        if telemetry.stats.enabled():
+            try:
+                from ..fgmodes import detect_gpu
+                telemetry.stats.info("gpu", detect_gpu().vendor or "unknown")
+            except Exception:  # noqa: BLE001
+                pass
+
     def _on_stats(self, d):
+        telemetry.stats.reading(d["fps"], d["ocr_ms"])
         self.lbl_stats.setText(f"{d['fps']:.1f} {tr('fps')} · {tr('ocr_time')} {d['ocr_ms']:.0f} ms")
         self._show_ov_state(d.get("overlay"))
 
@@ -1518,6 +1532,7 @@ class MainWindow(QMainWindow):
             self._vit_overlay = vit.make_overlay(url, self._vit_rect)
 
     def closeEvent(self, e):
+        telemetry.stats.send(wait=True)
         if self._vit_overlay is not None:
             self._vit_overlay.stop()
             self._vit_overlay = None

@@ -1,7 +1,7 @@
 ; Inno Setup script – builds SubBridge-Setup-<version>.exe from dist\SubBridge
-; iscc /DAppVersion=1.3.5 packaging\windows\subbridge.iss
+; iscc /DAppVersion=2.0.0 packaging\windows\subbridge.iss
 #ifndef AppVersion
-  #define AppVersion "1.3.5"
+  #define AppVersion "2.0.0"
 #endif
 
 [Setup]

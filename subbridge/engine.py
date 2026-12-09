@@ -16,6 +16,7 @@ from .config import AppSettings, Profile
 from .ocr.preprocess import (PrepOptions, binarize, box_color, boxless_blocks, find_boxes, fits_text, glyph_mask,
                              prepare_boxes)
 from .ocr import create_ocr
+from . import telemetry
 from .paths import config_dir
 from .pipeline.textclean import Line, is_dialogue, normalise_for_compare, split_lines
 from .pipeline.dedup import similarity
@@ -349,6 +350,12 @@ class Engine:
                 and any(not is_word(t.lower()) for t in toks) and not any(t.lower() in common for t in toks))
 
     def translate(self, text: str, ctx: list[str]) -> tuple[str, str]:
+        out = self._translate_pick(text, ctx)
+        if out[1] != "none":
+            telemetry.stats.line(out[1])
+        return out
+
+    def _translate_pick(self, text: str, ctx: list[str]) -> tuple[str, str]:
         """One translation per text, no visible swapping: the online engine gets PRIMARY_WAIT seconds,
         the offline engine is only used when it fails or is too slow."""
         p = self.profile
@@ -606,7 +613,9 @@ class Engine:
         from . import vit
         p = self.profile
         core = vit.VitCore(lambda t: self.translate(t, [])[0],
-                           on_status=lambda m: log.info("vit: %s", m))
+                           on_status=lambda m: log.info("vit: %s", m),
+                           on_line=lambda ev: telemetry.stats.line("vit"))
+        telemetry.stats.mode("vi_translator")
         try:
             core.start()
         except Exception as e:  # noqa: BLE001
