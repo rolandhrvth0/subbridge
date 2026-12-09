@@ -250,6 +250,18 @@ class MainWindow(QMainWindow):
         hv.setSpacing(14)
         self.hero = HeroBanner(tr("home_title"), tr("home_sub"), self.btn_start)
         hv.addWidget(self.hero)
+        from .apple import MetricCard
+        mrow = QHBoxLayout()
+        mrow.setSpacing(12)
+        self.m_sub, self.m_view = MetricCard(tr("m_sub")), MetricCard(tr("m_view"))
+        self.m_read, self.m_lines = MetricCard(tr("m_read")), MetricCard(tr("m_lines"))
+        for m in (self.m_sub, self.m_view, self.m_read, self.m_lines):
+            mrow.addWidget(m, 1)
+        hv.addLayout(mrow)
+        self._lat_hist: list[int] = []
+        self._metrics_idle()
+        self._metric_timer = QTimer(self, interval=1000, timeout=self._metric_view)
+        self._metric_timer.start()
         self.pages.addWidget(hw)
         cols = QHBoxLayout()
         cols.setSpacing(18)
@@ -1479,6 +1491,7 @@ class MainWindow(QMainWindow):
         eng = {"argos": "Offline", "own": tr("history_own").capitalize(), "deepl": "DeepL", "google": "Google Cloud", "libre": "LibreTranslate",
                "none": "—"}.get(msg.get("engine"), msg.get("engine", ""))
         self.lbl_meta.setText(f"{eng} · {tr('latency')}: {msg.get('latency_ms', 0)} ms")
+        self._metric_line(msg)
 
     HUES = [38, 205, 140, 330, 265, 15, 175, 85, 300, 230]      # same order as the phone page
 
@@ -1495,6 +1508,33 @@ class MainWindow(QMainWindow):
     OV_COLORS = {"ok": "#3fb950", "ok_textless": "#3fb950", "reading": "#3fb950", "no_subtitle": "#d29922", "covered": "#d29922",
                  "no_window": "#f85149", "error": "#f85149"}
 
+    # ------------------------------------------------------------------ home page live numbers
+    def _metrics_idle(self):
+        self.m_sub.set("—", tr("m_sub_idle"))
+        self.m_read.set("—", tr("m_read_idle"))
+        self.m_lines.set("0", tr("m_lines_idle"))
+        self._metric_view()
+
+    def _metric_view(self):
+        lat = getattr(self.gameview, "lat", None) if self.gameview else None
+        if lat:
+            avg = lat[0]
+            self.m_view.set(f"{avg:.0f} ms", tr("m_view_sub", lo=f"{lat[1]:.0f}", hi=f"{lat[2]:.0f}", fps=f"{lat[4]:.0f}"),
+                            "ok" if avg < 45 else "warn" if avg < 80 else "bad")
+        else:
+            self.m_view.set("—", tr("m_view_idle") if not self.gameview else tr("m_view_wait"))
+
+    def _metric_line(self, msg):
+        ms = int(msg.get("latency_ms") or 0)
+        if ms > 0:
+            self._lat_hist = (self._lat_hist + [ms])[-30:]
+            s = sorted(self._lat_hist)
+            med = s[len(s) // 2]
+            self.m_sub.set(f"{med} ms", tr("m_sub_sub", n=len(s)), "ok" if med < 250 else "warn" if med < 600 else "bad")
+        n = len(self.history)
+        ready = sum(1 for h in self.history.values() if h.get("engine") in ("tm", "own", "vit"))
+        self.m_lines.set(f"{n}", tr("m_lines_sub", p=round(100 * ready / n) if n else 0))
+
     def _stats_gpu(self):
         if telemetry.stats.enabled():
             try:
@@ -1505,6 +1545,8 @@ class MainWindow(QMainWindow):
 
     def _on_stats(self, d):
         telemetry.stats.reading(d["fps"], d["ocr_ms"])
+        self.m_read.set(f"{d['fps']:.0f} fps", tr("m_read_sub", ms=f"{d['ocr_ms']:.0f}"),
+                        "ok" if d["fps"] >= 8 else "warn" if d["fps"] >= 3 else "bad")
         self.lbl_stats.setText(f"{d['fps']:.1f} {tr('fps')} · {tr('ocr_time')} {d['ocr_ms']:.0f} ms")
         self._show_ov_state(d.get("overlay"))
 

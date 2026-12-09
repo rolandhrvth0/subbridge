@@ -155,6 +155,31 @@ class Group(QFrame):
         return w
 
 
+class MetricCard(QFrame):
+    """A live number on the home page: label, big value with its unit, one muted line under it."""
+
+    def __init__(self, label: str, parent=None):
+        super().__init__(parent, objectName="card")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(14, 11, 14, 12)
+        v.setSpacing(2)
+        self.lbl = QLabel(label, objectName="cardTitle")
+        self.val = QLabel("—", objectName="metric")
+        self.sub = QLabel("", objectName="small")
+        self.sub.setWordWrap(True)
+        for w in (self.lbl, self.val, self.sub):
+            v.addWidget(w)
+        self.setMinimumHeight(86)
+
+    def set(self, value: str, sub: str = "", state: str = ""):
+        self.val.setText(value)
+        self.sub.setText(sub)
+        if self.val.property("state") != state:
+            self.val.setProperty("state", state)
+            self.val.style().unpolish(self.val)
+            self.val.style().polish(self.val)
+
+
 def section(title: str) -> QLabel:
     return QLabel(title, objectName="groupTitle")
 
@@ -230,38 +255,40 @@ class HeroBanner(QFrame):
 
     def __init__(self, title: str, sub: str, button: QWidget, parent=None):
         super().__init__(parent)
-        self.setMinimumHeight(206)
-        self.setMaximumHeight(230)
+        self.setMinimumHeight(140)
+        self.setMaximumHeight(156)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(32, 26, 30, 26)
+        lay.setContentsMargins(26, 18, 22, 18)
         col = QVBoxLayout()
-        col.setSpacing(6)
+        col.setSpacing(4)
         col.addStretch(1)
         self.title = QLabel(title)
-        self.title.setStyleSheet("color: #fff; font-size: 34px; font-weight: 800; letter-spacing: -0.8px; background: transparent;")
+        self.title.setStyleSheet("color: #fff; font-size: 24px; font-weight: 700; letter-spacing: -0.4px; background: transparent;")
         self.sub = QLabel(sub, wordWrap=True)
         self.sub.setMinimumWidth(460)
         self.sub.setMaximumWidth(600)
-        self.sub.setStyleSheet("color: rgba(255,255,255,0.86); font-size: 14px; background: transparent;")
+        self.sub.setStyleSheet("color: rgba(255,255,255,0.74); font-size: 13px; background: transparent;")
         col.addWidget(self.title, 0, Qt.AlignLeft)
         col.addWidget(self.sub, 0, Qt.AlignLeft)
+        col.addStretch(1)
+        self.sub.setMinimumHeight(self.sub.fontMetrics().lineSpacing() * 2 + 4)
         lay.addLayout(col, 1)
-        button.setFixedWidth(190)
-        lay.addWidget(button, 0, Qt.AlignBottom)
+        button.setFixedWidth(170)
+        lay.addWidget(button, 0, Qt.AlignVCenter)
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         r = QRectF(self.rect())
-        paint_cover(p, r, 18, "hero-miami")
+        paint_cover(p, r, 10, "hero-miami")
         path = QPainterPath()
-        path.addRoundedRect(r, 18, 18)
+        path.addRoundedRect(r, 10, 10)
         p.setClipPath(path)
         g = QLinearGradient(r.topLeft(), r.topRight())
-        g.setColorAt(0.0, QColor(8, 8, 14, 215))
-        g.setColorAt(0.5, QColor(8, 8, 14, 120))
-        g.setColorAt(1.0, QColor(8, 8, 14, 20))
+        g.setColorAt(0.0, QColor(10, 11, 14, 238))
+        g.setColorAt(0.55, QColor(10, 11, 14, 175))
+        g.setColorAt(1.0, QColor(10, 11, 14, 95))
         p.fillRect(r, g)
         g2 = QLinearGradient(r.topLeft(), r.bottomLeft())
         g2.setColorAt(0.5, QColor(0, 0, 0, 0))
