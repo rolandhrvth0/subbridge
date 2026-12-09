@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(SPECPATH).parent
 PKG = ROOT / "subbridge"
-BUNDLE = ROOT / "packaging" / "bundle"
+BUNDLE_DIR = ROOT / "packaging" / "bundle"
 win = sys.platform == "win32"
 mac = sys.platform == "darwin"
 vit = sys.platform.startswith("linux") and (ROOT / "packaging" / "vit" / "vit-bridge").exists()
@@ -25,10 +25,10 @@ if sys.platform.startswith("linux") and (ROOT / "packaging" / "nr" / "sb-nrview"
 if sys.platform.startswith("linux") and (ROOT / "packaging" / "vit" / "vit-bridge").exists():
     # VI Translator mode (vit-bridge: VI Translator's core, AGPL-3.0-only; source in vit-bridge/)
     datas.append((str(ROOT / "packaging" / "vit"), "subbridge/vit"))
-if (BUNDLE / "tessdata").exists():
-    datas.append((str(BUNDLE / "tessdata"), "subbridge/tessdata"))
-if win and (BUNDLE / "tesseract").exists():
-    datas.append((str(BUNDLE / "tesseract"), "tesseract"))
+if (BUNDLE_DIR / "tessdata").exists():
+    datas.append((str(BUNDLE_DIR / "tessdata"), "subbridge/tessdata"))
+if win and (BUNDLE_DIR / "tesseract").exists():
+    datas.append((str(BUNDLE_DIR / "tesseract"), "tesseract"))
 
 hidden = ["PySide6.QtNetwork", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets", "PySide6.QtSvg",
           "subbridge.capture.windows" if win else "subbridge.capture.mss_backend" if mac else "subbridge.capture.x11",
