@@ -1,6 +1,18 @@
 {
   "news": [
     {
+      "id": "2.0.0-release",
+      "date": "2026-12-09",
+      "title": {
+        "hu": "Megjelent a SubBridge 2.0.0",
+        "en": "SubBridge 2.0.0 is out"
+      },
+      "body": {
+        "hu": "SubBridge 2.0 – teljesen új kinézet és sok új funkció. Új Játéknézet oldal a főablakban: DLSS 5, élesítés, okos ultrawide, gyors késés mód és mért késés, minden azonnal kapcsolható. VI Translator mód a közösség által ellenőrzött fordításokkal (22 nyelv). Élő mérések a kezdőképernyőn, adásbiztos mód streamereknek, feliratnapló mentése .srt-be. Gyorsabb indulás, kevesebb CPU-terhelés. Új: macOS (béta). Névtelen használati statisztika csak akkor, ha engedélyezed. A program licence mostantól AGPL-3.0.",
+        "en": "SubBridge 2.0 – a completely new look and many new features. New Game View page in the main window: DLSS 5, sharpening, smart ultrawide, fast latency mode and measured latency, all switchable live. VI Translator mode with community-reviewed translations (22 languages). Live numbers on the home screen, stream-safe mode for streamers, subtitle log saved as .srt. Faster start, less CPU load. New: macOS (beta). Anonymous usage statistics only if you allow them. The licence is now AGPL-3.0."
+      }
+    },
+    {
       "id": "1.3.5-release",
       "date": "2026-12-02",
       "title": {
@@ -382,26 +394,26 @@
     }
   },
   "latest": {
-    "version": "1.3.5",
+    "version": "2.0.0",
     "url": "https://rolandhrvth.hu/subbridge/#download",
     "notes": {
-      "hu": "SubBridge 1.3.5 – Játéknézet (Linux, capture kártya): eltűnt a rángatás. Eddig nagyjából minden negyedik kép 15–18 ms-ot csúszott, natív módban, Lossless Scaling frame gennel és DLSS 5-tel is. Most minden kép egyenletes ütemben jelenik meg, a kártya saját üteméhez igazítva (kb. 1,5 ms plusz késleltetés). A Windows-os verzió nem változott.",
-      "en": "SubBridge 1.3.5 – Game View (Linux, capture card): the stutter is gone. Roughly every fourth picture used to be 15–18 ms late, in native mode, with Lossless Scaling frame generation and with DLSS 5. Every picture is now shown at an even pace locked to the card's own rate (about 1.5 ms of extra delay). Nothing changed on Windows."
+      "hu": "SubBridge 2.0 – teljesen új kinézet és sok új funkció. Új Játéknézet oldal a főablakban: DLSS 5, élesítés, okos ultrawide, gyors késés mód és mért késés, minden azonnal kapcsolható. VI Translator mód a közösség által ellenőrzött fordításokkal (22 nyelv). Élő mérések a kezdőképernyőn, adásbiztos mód streamereknek, feliratnapló mentése .srt-be. Gyorsabb indulás, kevesebb CPU-terhelés. Új: macOS (béta). Névtelen használati statisztika csak akkor, ha engedélyezed. A program licence mostantól AGPL-3.0.",
+      "en": "SubBridge 2.0 – a completely new look and many new features. New Game View page in the main window: DLSS 5, sharpening, smart ultrawide, fast latency mode and measured latency, all switchable live. VI Translator mode with community-reviewed translations (22 languages). Live numbers on the home screen, stream-safe mode for streamers, subtitle log saved as .srt. Faster start, less CPU load. New: macOS (beta). Anonymous usage statistics only if you allow them. The licence is now AGPL-3.0."
     },
     "files": {
       "windows": {
-        "url": "https://rolandhrvth.hu/subbridge/dl/SubBridge-1.3.5-windows-setup.exe",
-        "sha256": "6d549df6cbd3d786fcac97ce879ff303477459a14a6f4692c08a74aadd536136"
+        "url": "https://rolandhrvth.hu/subbridge/dl/SubBridge-2.0.0-windows-setup.exe",
+        "sha256": "094650715a36b59b9a68577cb96d4263f38ba57512d6c3834da321458c86fc33"
       },
       "linux-deb": {
-        "url": "https://rolandhrvth.hu/subbridge/dl/subbridge_1.3.5_amd64.deb",
-        "sha256": "35ac1be10084b5844e54aca8d3f8f8d561b34b5539739cf7ed5d1b2bc6953241"
+        "url": "https://rolandhrvth.hu/subbridge/dl/subbridge_2.0.0_amd64.deb",
+        "sha256": "df758db3420834813941fac9e85d2a52b86e77a081ecc2841ac7b942b33e483b"
       }
     },
     "rollout": {
-      "start": 1796229998,
-      "hours": 0,
-      "from": 100
+      "start": 1796819595,
+      "hours": 0.0,
+      "from": 20
     }
   }
 }
