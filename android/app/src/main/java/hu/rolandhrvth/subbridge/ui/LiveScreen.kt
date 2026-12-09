@@ -152,7 +152,7 @@ private fun Bubble(l: Line, latest: Boolean, live: Boolean, prefs: Prefs, older:
     val label = l.zoneName ?: l.zone?.let { stringResource(when (it) {
         "help" -> R.string.zone_help; "objective" -> R.string.zone_objective; "notice" -> R.string.zone_notice
         else -> R.string.zone_other }) } ?: l.speaker
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(12.dp)
     var m = Modifier.fillMaxWidth().animateContentSize()
     m = when {
         live -> m.background(c.copy(alpha = 0.08f).compositeOver(p.surface), shape).border(1.dp, c.copy(alpha = 0.4f), shape)
@@ -190,7 +190,7 @@ private fun PhoneCard(ph: PhoneState, prefs: Prefs) {
             for (it in ph.items) {
                 val reply = it.kind == "reply"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (it.mine) Arrangement.End else Arrangement.Start) {
-                    val shape = RoundedCornerShape(16.dp)
+                    val shape = RoundedCornerShape(12.dp)
                     var m = Modifier.widthIn(max = 300.dp)
                     m = when {
                         reply -> m.border(2.dp, blue, shape)

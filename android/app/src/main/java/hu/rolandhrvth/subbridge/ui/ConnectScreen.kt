@@ -99,7 +99,7 @@ fun ConnectScreen(vm: AppModel) {
         Text(stringResource(R.string.tagline), color = p.muted, fontSize = 15.sp)
         Spacer(Modifier.height(30.dp))
 
-        Column(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(18.dp)).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().background(p.surface, RoundedCornerShape(12.dp)).border(1.dp, p.line, RoundedCornerShape(12.dp)).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (found.isEmpty()) R.string.searching else R.string.found), color = p.muted,
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -131,14 +131,14 @@ fun ConnectScreen(vm: AppModel) {
 
         Spacer(Modifier.height(16.dp))
         Button(onClick = { scan.launch(ScanOptions().setPrompt("").setBeepEnabled(false).setOrientationLocked(false)) },
-            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.accentInk)) {
             Icon(Ic.qr, null, Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.scan_qr), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         }
         Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = { manual = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) {
+        OutlinedButton(onClick = { manual = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(10.dp)) {
             Icon(Ic.edit, null, Modifier.size(18.dp), tint = p.text)
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.manual), color = p.text)

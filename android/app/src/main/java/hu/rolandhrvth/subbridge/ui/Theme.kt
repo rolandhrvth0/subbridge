@@ -10,10 +10,11 @@ import androidx.compose.ui.graphics.Color
 data class Palette(val bg: Color, val surface: Color, val surface2: Color, val line: Color, val text: Color,
                    val muted: Color, val accent: Color, val accentInk: Color, val ok: Color, val warn: Color, val dark: Boolean)
 
-val DarkPalette = Palette(Color(0xFF0D0A14), Color(0xFF161120), Color(0xFF1E182B), Color(0xFF2A2238), Color(0xFFF1EEF6),
-    Color(0xFF958CA6), Color(0xFFFF4F87), Color(0xFFFFFFFF), Color(0xFF4CCF8A), Color(0xFFFFB547), true)
-val LightPalette = Palette(Color(0xFFF4F2F7), Color(0xFFFFFFFF), Color(0xFFF2EFF6), Color(0xFFE3DFEA), Color(0xFF16121D),
-    Color(0xFF6A6478), Color(0xFFE0336F), Color(0xFFFFFFFF), Color(0xFF1F9D5C), Color(0xFFB7791F), false)
+// 2.0 "clean pro": graphite neutrals and one blue accent, the same as the desktop app and the phone page
+val DarkPalette = Palette(Color(0xFF0D0E10), Color(0xFF16171A), Color(0xFF1E2024), Color(0xFF26292E), Color(0xFFE9EAED),
+    Color(0xFF8A8F99), Color(0xFF4C8DFF), Color(0xFFFFFFFF), Color(0xFF3CCF7A), Color(0xFFE8A33D), true)
+val LightPalette = Palette(Color(0xFFF6F7F9), Color(0xFFFFFFFF), Color(0xFFF1F3F6), Color(0xFFE3E6EB), Color(0xFF16181D),
+    Color(0xFF667085), Color(0xFF2F6BFF), Color(0xFFFFFFFF), Color(0xFF12A150), Color(0xFFC27C0E), false)
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
 
