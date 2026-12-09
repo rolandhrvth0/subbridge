@@ -10,6 +10,8 @@ ROOT = Path(SPECPATH).parent
 PKG = ROOT / "subbridge"
 BUNDLE = ROOT / "packaging" / "bundle"
 win = sys.platform == "win32"
+mac = sys.platform == "darwin"
+vit = sys.platform.startswith("linux") and (ROOT / "packaging" / "vit" / "vit-bridge").exists()
 
 datas = [
     (str(PKG / "server" / "web"), "subbridge/server/web"),
@@ -29,7 +31,7 @@ if win and (BUNDLE / "tesseract").exists():
     datas.append((str(BUNDLE / "tesseract"), "tesseract"))
 
 hidden = ["PySide6.QtNetwork", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets", "PySide6.QtSvg",
-          "subbridge.capture.windows" if win else "subbridge.capture.x11",
+          "subbridge.capture.windows" if win else "subbridge.capture.mss_backend" if mac else "subbridge.capture.x11",
           "aiohttp", "qrcode", "ctranslate2", "sentencepiece", "sacremoses", "subword_nmt", "cv2",
           "subbridge.framegen",
           "subbridge.fgmodes", "subbridge.gui.gameview_gpu", "PySide6.QtQuick", "PySide6.QtQml"]
@@ -38,12 +40,17 @@ if win:
                "winrt.windows.foundation.collections", "winrt.windows.globalization",
                "winrt.windows.graphics.imaging", "winrt.windows.media.ocr", "winrt.windows.storage.streams"]
 
-excludes = ["tkinter", "torch", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore",
+excludes = ["tkinter", "torch", "PySide6.Qt3DCore",
             "PySide6.QtQuick3D", "PySide6.QtCharts", "PySide6.QtDataVisualization", "PySide6.QtPdf",
             "PySide6.QtBluetooth", "PySide6.QtLocation", "PySide6.QtPositioning", "PySide6.QtSensors",
             "PySide6.QtSerialPort", "PySide6.QtWebSockets", "PySide6.QtDesigner",
             "PySide6.QtQuickWidgets", "rapidocr_onnxruntime", "onnxruntime",
             "matplotlib", "pytest", "IPython"]
+if vit:
+    # VI Translator mode shows its core's overlay page in a transparent web view
+    hidden += ["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebChannel"]
+else:
+    excludes += ["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets"]
 
 a = Analysis([str(ROOT / "packaging" / "entry.py")], pathex=[str(ROOT)], datas=datas, hiddenimports=hidden,
              excludes=excludes, noarchive=False)
@@ -77,3 +84,12 @@ icon = str(ROOT / "packaging" / ("subbridge.ico" if win else "subbridge.png"))
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="subbridge" if not win else "SubBridge",
           console=False, icon=icon if os.path.exists(icon) else None, upx=False)
 coll = COLLECT(exe, a.binaries, a.datas, name="SubBridge", upx=False)
+if mac:
+    # macOS beta: an .app bundle (packed into a .dmg by the CI). The capture card is a camera to macOS, its sound a
+    # microphone, and reading a game window needs screen recording: the system asks for each once.
+    app = BUNDLE(coll, name="SubBridge.app", icon=None, bundle_identifier="hu.rolandhrvth.subbridge",
+                 info_plist={"CFBundleShortVersionString": "2.0.0", "CFBundleVersion": "2.0.0",
+                             "NSHighResolutionCapable": True, "LSMinimumSystemVersion": "12.0",
+                             "NSCameraUsageDescription": "SubBridge reads the capture card's picture to translate the subtitles.",
+                             "NSMicrophoneUsageDescription": "SubBridge plays the capture card's sound in the Game View.",
+                             "NSLocalNetworkUsageDescription": "SubBridge sends the subtitles to your phone on the local network."})

@@ -108,6 +108,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/*.exe }
 
+  macos:
+    # beta: built and smoke-tested here, not yet tested on a real Mac by the author
+    needs: test
+    runs-on: macos-14               # Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: brew install tesseract pkg-config
+      - run: pip install . pyinstaller
+      - name: Bundle English OCR data
+        run: |
+          mkdir -p packaging/bundle/tessdata
+          curl -sSL -o packaging/bundle/tessdata/eng.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata
+      - run: pyinstaller packaging/subbridge.spec --noconfirm
+      - name: Self-test of the packaged app
+        run: QT_QPA_PLATFORM=offscreen dist/SubBridge.app/Contents/MacOS/subbridge --selftest selftest.json; cat selftest.json
+      - name: Disk image
+        run: |
+          mkdir -p dmg && cp -R dist/SubBridge.app dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname SubBridge -srcfolder dmg -ov -format UDZO SubBridge-macos-arm64.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: SubBridge-macos-arm64.dmg }
+
   android:
     needs: test
     runs-on: ubuntu-24.04
@@ -142,7 +166,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows, android]
+    needs: [linux, windows, macos, android]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

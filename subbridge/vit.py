@@ -167,7 +167,12 @@ class VitCore:
         DATA.mkdir(parents=True, exist_ok=True)
         self.feed = FrameFeed()
         from .capture.device import _die_with_parent
+        env = dict(os.environ)
+        meipass = getattr(__import__("sys"), "_MEIPASS", None)
+        if meipass:                      # packaged app: the bundled libtesseract / leptonica sit in _internal
+            env["LD_LIBRARY_PATH"] = meipass + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
         self.proc = subprocess.Popen([str(binary()), "--data", str(DATA), "--frames", FRAMES, "--port", str(VIEW_PORT)],
+                                     env=env,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=open(DATA / "vit-bridge.log", "a"), text=True, bufsize=1,
                                      preexec_fn=_die_with_parent)

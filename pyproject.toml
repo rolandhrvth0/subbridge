@@ -24,6 +24,7 @@ dependencies = [
   "cryptography",
   "zeroconf",
   "python-xlib; sys_platform == 'linux'",
+  "mss; sys_platform == 'darwin'",
   "winrt-runtime; sys_platform == 'win32'",
   "winrt-Windows.Foundation; sys_platform == 'win32'",
   "winrt-Windows.Foundation.Collections; sys_platform == 'win32'",
