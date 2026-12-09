@@ -20,6 +20,9 @@ datas = [
 if sys.platform.startswith("linux") and (ROOT / "packaging" / "nr" / "sb-nrview").exists():
     # DLSS 5 / Vulkan Game View worker (DLSSNR-AMD runtime, MIT) – no NVIDIA files; the user loads their own DLL
     datas.append((str(ROOT / "packaging" / "nr"), "subbridge/nr"))
+if sys.platform.startswith("linux") and (ROOT / "packaging" / "vit" / "vit-bridge").exists():
+    # VI Translator mode (vit-bridge: VI Translator's core, AGPL-3.0-only; source in vit-bridge/)
+    datas.append((str(ROOT / "packaging" / "vit"), "subbridge/vit"))
 if (BUNDLE / "tessdata").exists():
     datas.append((str(BUNDLE / "tessdata"), "subbridge/tessdata"))
 if win and (BUNDLE / "tesseract").exists():

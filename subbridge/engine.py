@@ -246,7 +246,7 @@ class Engine:
         self._stop.clear()
         from . import vit
         if vit.available():
-            # PRIVATE build: VI Translator's core reads, translates and draws (see vit.py)
+            # VI Translator mode: VI Translator's core reads, translates and draws (see vit.py)
             self._thread = threading.Thread(target=self._vit_loop, name="engine-vit", daemon=True)
             self._thread.start()
             return

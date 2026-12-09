@@ -104,6 +104,15 @@ fn home() -> PathBuf {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    // --check-pack FILE GAME LANG VERSION: does a downloaded translation pack open? (prints its line count)
+    if let Some(i) = args.iter().position(|a| a == "--check-pack") {
+        let a = |k: usize| args.get(i + k).cloned().unwrap_or_default();
+        let bytes = std::fs::read(a(1))?;
+        return match vi_translator_core::sync::open_pack(&bytes, &a(2), &a(3), &a(4)) {
+            Some(entries) => { println!("ok {}", entries.len()); Ok(()) }
+            None => { println!("bad"); std::process::exit(1) }
+        };
+    }
     let data = opt("--data").map(PathBuf::from).unwrap_or_else(|| home().join(".local/share/subbridge/vit"));
     let db = opt("--db").map(PathBuf::from).unwrap_or_else(|| data.join("translation-db"));
     let frames = opt("--frames").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/dev/shm/sb-vit.frame"));

@@ -1,12 +1,12 @@
-"""VI Translator's core inside SubBridge — PRIVATE build, personal use only (vit-core branch, never pushed).
+"""VI Translator mode: VI Translator's open-source core (AGPL-3.0-only) inside SubBridge.
 
 The reading, the reviewed translations, the timing and the look are VI Translator's own (its core runs in
-the vit-bridge helper, AGPL-3.0, built from vi-translator-desktop + client-core); SubBridge only supplies
+the vit-bridge helper in vit-bridge/, AGPL-3.0, built against vi-translator-client-core); SubBridge only supplies
 the picture, its own translator for lines VI Translator has no translation for (Hungarian has no free
 offline model there), and the window the overlay page is shown in.
 
   SubBridge frames --(/dev/shm/sb-vit.frame)--> vit-bridge --(JSON lines)--> events
-  vit-bridge --(POST /translate, LibreTranslate format)--> SubBridge translator (TM, GPT pack, DeepL, offline)
+  vit-bridge --(POST /translate, LibreTranslate format)--> SubBridge translator (TM, DeepL, offline)
   vit-bridge TV page (transparent) --> VitOverlay window over the Game View picture
 """
 from __future__ import annotations
@@ -27,16 +27,42 @@ import numpy as np
 
 log = logging.getLogger("subbridge.vit")
 
-DATA = Path.home() / ".local/share/subbridge/vit"
-BIN = DATA / "vit-bridge"
+DATA = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share"))) / "subbridge" / "vit"
 FRAMES = "/dev/shm/sb-vit.frame"
 VIEW_PORT = 8793
 LIBRE_PORT = 8794
 FEED_FPS = 30
 
 
+def binary() -> Path | None:
+    """vit-bridge: SB_VIT_BIN, the packaged copy (resources/vit), a source checkout's packaging/vit or
+    vit-bridge/target/release, else one installed into the data folder. A packaged data file may lose its +x bit:
+    then it is copied into the data folder once."""
+    from .paths import resource_dir
+    env = os.environ.get("SB_VIT_BIN")
+    root = Path(__file__).resolve().parents[1]
+    for c in ([Path(env)] if env else []) + [resource_dir() / "vit" / "vit-bridge",
+                                              root / "packaging" / "vit" / "vit-bridge",
+                                              root / "vit-bridge" / "target" / "release" / "vit-bridge",
+                                              DATA / "vit-bridge"]:
+        if not c.is_file():
+            continue
+        if os.access(c, os.X_OK):
+            return c
+        dst = DATA / "vit-bridge"
+        try:
+            DATA.mkdir(parents=True, exist_ok=True)
+            if not dst.is_file() or dst.stat().st_size != c.stat().st_size:
+                shutil.copy2(c, dst)
+            dst.chmod(0o755)
+            return dst
+        except OSError:
+            continue
+    return None
+
+
 def available() -> bool:
-    return BIN.is_file() and os.environ.get("SB_VIT", "1") != "0"
+    return os.environ.get("SB_VIT", "1") != "0" and binary() is not None
 
 
 class FrameFeed:
@@ -138,9 +164,10 @@ class VitCore:
         self._http = ThreadingHTTPServer(("127.0.0.1", LIBRE_PORT), handler)
         threading.Thread(target=self._http.serve_forever, daemon=True, name="vit-libre").start()
         self._use_our_translator()
+        DATA.mkdir(parents=True, exist_ok=True)
         self.feed = FrameFeed()
         from .capture.device import _die_with_parent
-        self.proc = subprocess.Popen([str(BIN), "--data", str(DATA), "--frames", FRAMES, "--port", str(VIEW_PORT)],
+        self.proc = subprocess.Popen([str(binary()), "--data", str(DATA), "--frames", FRAMES, "--port", str(VIEW_PORT)],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=open(DATA / "vit-bridge.log", "a"), text=True, bufsize=1,
                                      preexec_fn=_die_with_parent)
@@ -245,4 +272,4 @@ def make_overlay(url: str, rect_fn):
 def install_binary(src: str | Path):
     """Copy a freshly built vit-bridge into SubBridge's data folder."""
     DATA.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, BIN)
+    shutil.copy2(src, DATA / "vit-bridge")

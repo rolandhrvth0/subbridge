@@ -25,8 +25,6 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str, str, str]]]] = [
          "Offline translation runtime"),
         ("OpenCV", "https://opencv.org", "Apache-2.0", "Doboz nélküli feliratok felismerése",
          "Detecting box-less subtitles"),
-        ("NooB GPT magyarítás", "https://gep.monster/games/grand-theft-auto-vi", "a szerző engedélyével",
-         "A SubBridge ebből a közösségi magyarításból is tanult", "SubBridge also learned from this community translation"),
     ]),
     ("Játéknézet és grafika", "Game View and graphics", [
         ("DLSSNR-AMD", "https://gitlab.com/mochizuki0323/DLSSNR-AMD", "MIT",
