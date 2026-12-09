@@ -615,6 +615,8 @@ class SettingsDialog(QDialog):
         self._row(f, tr("s_theme"), self.cmb_theme)
         self.chk_feed = QCheckBox(tr("s_feed"), checked=self.st.online_feed)
         self._row(f, "", self.chk_feed, tr("s_feed_hint"))
+        self.chk_streamer = QCheckBox(tr("s_streamer"), checked=self.st.streamer_mode)
+        self._row(f, "", self.chk_streamer, tr("s_streamer_hint"))
         self.chk_stats = QCheckBox(tr("s_stats"), checked=self.st.telemetry)
         self._row(f, "", self.chk_stats, tr("s_stats_hint"))
         btn = QPushButton(tr("wizard_again"))
@@ -690,6 +692,7 @@ class SettingsDialog(QDialog):
         st.language = self.cmb_lang.currentData()
         st.theme = self.cmb_theme.currentData()
         st.online_feed = self.chk_feed.isChecked()
+        st.streamer_mode = self.chk_streamer.isChecked()
         from .. import telemetry
         if self.chk_stats.isChecked() != st.telemetry:
             telemetry.set_enabled(st, self.chk_stats.isChecked())

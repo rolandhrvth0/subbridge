@@ -391,6 +391,16 @@ class MainWindow(QMainWindow):
         pinrow.addWidget(self.lbl_pin)
         pinrow.addStretch(1)
         phl.addLayout(pinrow)
+        self.lbl_streamer = QLabel(tr("streamer_hidden"), objectName="small", alignment=Qt.AlignCenter, wordWrap=True)
+        self.btn_reveal = QPushButton(tr("streamer_reveal"), objectName="link")
+        self.btn_reveal.clicked.connect(self._reveal_phone)
+        rrow = QHBoxLayout()
+        rrow.addStretch(1)
+        rrow.addWidget(self.btn_reveal)
+        rrow.addStretch(1)
+        phl.addWidget(self.lbl_streamer)
+        phl.addLayout(rrow)
+        self._revealed = False
         self.lbl_clients = QLabel(tr("clients_none"), objectName="small", alignment=Qt.AlignCenter, wordWrap=True)
         phl.addWidget(self.lbl_clients)
         ph.lay.addLayout(phl)
@@ -1294,11 +1304,26 @@ class MainWindow(QMainWindow):
         proto = "https" if self.settings.https else "http"
         return f"{proto}://{lan_ip()}:{self.settings.port}/"
 
+    def _reveal_phone(self):
+        """Streamer mode: show the QR code, address and PIN for 15 seconds."""
+        self._revealed = True
+        self._update_phone()
+        QTimer.singleShot(15000, self._hide_phone)
+
+    def _hide_phone(self):
+        self._revealed = False
+        self._update_phone()
+
     def _update_phone(self):
         url = self.phone_url()
+        hide = self.settings.streamer_mode and not self._revealed
         self.qr.set_data(f"{url}?k={self.settings.token}")
-        self.lbl_url.setText(url.rstrip("/"))
-        self.lbl_pin.setText(f"{self.settings.pin[:3]} {self.settings.pin[3:]}")
+        self.qr.setVisible(not hide)
+        self.lbl_url.setText("•••.•••.•.••" if hide else url.rstrip("/"))
+        self.btn_copy.setEnabled(not hide)
+        self.lbl_pin.setText("••• •••" if hide else f"{self.settings.pin[:3]} {self.settings.pin[3:]}")
+        self.lbl_streamer.setVisible(hide)
+        self.btn_reveal.setVisible(hide)
         for w, v in ((self.chk_obs_place, getattr(self.profile, "obs_game", True)),
                      (self.chk_obs_orig, self.settings.obs_orig), (self.chk_obs_nobg, self.settings.obs_nobg)):
             w.blockSignals(True)

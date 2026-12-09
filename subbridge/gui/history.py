@@ -142,7 +142,12 @@ class HistoryDialog(QDialog):
 
     def save(self):
         name = time.strftime("SubBridge-felirat-%Y%m%d-%H%M.txt")
-        path, _ = QFileDialog.getSaveFileName(self, tr("history_save"), name, "Text (*.txt)")
+        path, flt = QFileDialog.getSaveFileName(self, tr("history_save"), name,
+                                                "Text (*.txt);;SubRip – videóhoz / for videos (*.srt)")
         if path:
+            srt = path.lower().endswith(".srt") or "srt" in flt
+            if srt and not path.lower().endswith(".srt"):
+                path = path.rsplit(".", 1)[0] + ".srt"
+            from ..srt import to_srt
             with open(path, "w", encoding="utf-8") as f:
-                f.write(self._text(list(self._rows())) + "\n")
+                f.write(to_srt(list(self._rows())) if srt else self._text(list(self._rows())) + "\n")

@@ -97,6 +97,7 @@ class AppSettings:
     first_run_done: bool = False
     game_setup_done: bool = False        # confirmed the recommended in-game subtitle settings
     online_feed: bool = True             # news, slang/role packs and update notice from the project site
+    streamer_mode: bool = False          # 2.0: PIN, QR code and local address hidden (safe to show on stream)
     telemetry: bool = False              # 2.0: anonymous usage statistics, opt-in only (see telemetry.py)
     telemetry_asked: bool = False        # the first-start question was answered (yes or no)
     telemetry_id: str = ""               # random, made when turned on, forgotten when turned off
