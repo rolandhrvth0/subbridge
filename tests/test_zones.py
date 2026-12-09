@@ -43,7 +43,7 @@ def test_help_zone_is_read_once_and_covered(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     st = AppSettings()
     p = Profile(name="t", source_kind="window", window_title="game", region=[0.3, 0.8, 0.4, 0.15],
-                engine="argos", game_phone=False,
+                engine="argos", game_phone=False, core="subbridge",
                 zones=[{"name": "", "kind": "help", "region": [0.0, 0.0, 0.4, 0.25], "on": True}])
     st.profiles = [p.__dict__]
     st.active_profile = "t"

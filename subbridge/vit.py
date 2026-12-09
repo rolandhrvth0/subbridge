@@ -61,8 +61,46 @@ def binary() -> Path | None:
     return None
 
 
+_RUNS: dict = {}
+
+
+def _env() -> dict:
+    """The bridge uses the system Tesseract 5 / Leptonica. A packaged app points LD_LIBRARY_PATH at its own
+    (older, build-system) libraries: give the bridge the user's original library path instead."""
+    env = dict(os.environ)
+    if getattr(__import__("sys"), "frozen", False):
+        orig = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        if orig:
+            env["LD_LIBRARY_PATH"] = orig
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
+def _runs(path) -> bool:
+    """The bridge links the system Tesseract 5 / Leptonica: on a system without them (or with an older C library)
+    the loader refuses it. Try it once (it exits at once on a bad --check-pack) and remember the answer, so the
+    app quietly uses its own engine there instead of a broken VI mode."""
+    key = str(path)
+    if key not in _RUNS:
+        try:
+            r = subprocess.run([key, "--check-pack", os.devnull, "gta6", "hu", "0"], capture_output=True,
+                               timeout=10, env=_env())
+            err = (r.stderr or b"").decode("utf-8", "replace")
+            _RUNS[key] = r.returncode != 127 and "error while loading shared libraries" not in err \
+                and "GLIBC_" not in err
+        except Exception:  # noqa: BLE001
+            _RUNS[key] = False
+        if not _RUNS[key]:
+            log.warning("VI Translator core cannot run on this system; using SubBridge's own engine")
+    return _RUNS[key]
+
+
 def available() -> bool:
-    return os.environ.get("SB_VIT", "1") != "0" and binary() is not None
+    if os.environ.get("SB_VIT", "1") == "0":
+        return False
+    b = binary()
+    return b is not None and _runs(b)
 
 
 class FrameFeed:
@@ -172,10 +210,7 @@ class VitCore:
         DATA.mkdir(parents=True, exist_ok=True)
         self.feed = FrameFeed()
         from .capture.device import _die_with_parent
-        env = dict(os.environ)
-        meipass = getattr(__import__("sys"), "_MEIPASS", None)
-        if meipass:                      # packaged app: the bundled libtesseract / leptonica sit in _internal
-            env["LD_LIBRARY_PATH"] = meipass + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+        env = _env()
         self.proc = subprocess.Popen([str(binary()), "--data", str(DATA), "--frames", FRAMES, "--port", str(VIEW_PORT)],
                                      env=env,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,

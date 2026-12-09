@@ -36,6 +36,7 @@ Priority: optional
 Architecture: $ARCH
 Installed-Size: $SIZE
 Depends: libxcb-cursor0, libxkbcommon-x11-0, libegl1, libgl1, libpulse0
+Recommends: libtesseract5
 Maintainer: Roland Horváth <rolandhrvth@outlook.hu>
 Homepage: https://rolandhrvth.hu/subbridge
 Description: Live game subtitle translator for your screen and phone
